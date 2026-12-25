@@ -1,0 +1,22 @@
+{
+  "name": "flight404",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Flight 404 — Real-time multiplayer 3D aviation survival game powered by Pyth Entropy V2",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@flight404/server",
+    "dev:web": "npm run dev --workspace=@flight404/web",
+    "dev:server": "npm run dev --workspace=@flight404/server",
+    "build": "npm run build --workspace=@flight404/game-types && npm run build --workspace=@flight404/randomness && npm run build --workspace=@flight404/shared && npm run build --workspace=@flight404/server && npm run build --workspace=@flight404/web",
+    "typecheck": "npm run typecheck --workspace=@flight404/game-types && npm run typecheck --workspace=@flight404/randomness && npm run typecheck --workspace=@flight404/shared && npm run typecheck --workspace=@flight404/server && npm run typecheck --workspace=@flight404/web",
+    "test": "npm test --workspace=@flight404/randomness && npm test --workspace=@flight404/server",
+    "test:fairness": "npm run test:fairness --workspace=@flight404/randomness"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
