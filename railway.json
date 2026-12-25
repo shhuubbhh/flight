@@ -1,0 +1,13 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "NIXPACKS",
+    "buildCommand": "npm run build --workspace=@flight404/game-types && npm run build --workspace=@flight404/randomness && npm run build --workspace=@flight404/shared && npm run build --workspace=@flight404/server"
+  },
+  "deploy": {
+    "startCommand": "npm run start --workspace=@flight404/server",
+    "healthcheckPath": "/api/health",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 5
+  }
+}

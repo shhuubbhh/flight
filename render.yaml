@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: flight404-server
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build --workspace=@flight404/game-types && npm run build --workspace=@flight404/randomness && npm run build --workspace=@flight404/shared && npm run build --workspace=@flight404/server
+    startCommand: npm run start --workspace=@flight404/server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RANDOMNESS_MODE
+        value: MOCK
+      - key: ALLOW_DEV_BOTS
+        value: "true"
+      - key: PORT
+        value: "3001"
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
