@@ -152,9 +152,9 @@ export function createFlight404Server() {
 const isMain = process.argv[1]?.endsWith("index.js") || process.argv[1]?.endsWith("index.ts");
 if (isMain) {
   const { server } = createFlight404Server();
-  server.listen(config.port, () => {
+  server.listen(config.port, "0.0.0.0", () => {
     console.log(
-      `[Flight404 Server] Listening on http://localhost:${config.port} | Mode: ${config.randomnessMode} | Bots: ${config.allowDevBots}`
+      `[Flight404 Server] Listening on http://0.0.0.0:${config.port} | Mode: ${config.randomnessMode} | Bots: ${config.allowDevBots}`
     );
   });
 }
