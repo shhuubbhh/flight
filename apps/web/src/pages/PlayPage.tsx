@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { usePractice } from "../game/practice";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeftRight,
   Bot,
@@ -7,6 +8,7 @@ import {
   Eye,
   LogOut,
   MessageSquare,
+  Plane,
   Play,
   Plus,
   Ticket,
@@ -53,11 +55,16 @@ function useNowTick(ms = 250) {
   return now;
 }
 
-export function PlayPage() {
+export function PlayPage({ practice = false }: { practice?: boolean }) {
+  const simulation = usePractice(practice);
+  const setRoute = useGameStore((s) => s.setRoute);
   const session = useGameStore((s) => s.session);
   const serverConfig = useGameStore((s) => s.serverConfig);
   const publicRooms = useGameStore((s) => s.publicRooms);
-  const room = useGameStore((s) => s.room);
+  const multiplayer = useGameStore((s) => s.room);
+  const room = simulation.room ?? multiplayer;
+  const playerId = practice ? "0" : session?.player.id;
+  const leave = () => (practice ? setRoute("landing") : room && void socketClient.leaveRoom(room.roomId));
   const clockOffsetMs = useGameStore((s) => s.clockOffsetMs);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const setCameraMode = useGameStore((s) => s.setCameraMode);
@@ -89,12 +96,37 @@ export function PlayPage() {
   const [createSurvivors, setCreateSurvivors] = useState(3);
   const [busy, setBusy] = useState(false);
 
-  const now = useNowTick(250) + clockOffsetMs;
+  const selectSeat = useCallback(
+    (label: string) => {
+      if (
+        playerId &&
+        room?.phase === "SEAT_EXCHANGE" &&
+        room.passengers.some((p) => p.currentSeat === label && p.id !== playerId)
+      ) {
+        setSelectedSeat(label);
+      }
+    },
+    [room, playerId, setSelectedSeat],
+  );
+  const renderingFailed = useCallback(() => setWebglSupported(false), [setWebglSupported]);
+  useEffect(() => () => soundEngine.syncWithPhase(null), []);
+  const now = useNowTick(250) + (practice ? 0 : clockOffsetMs);
+  useEffect(() => {
+    setSelectedSeat(null);
+    setSkipCinematic(false);
+    setBoardingPassOpen(false);
+    setChatOpen(false);
+  }, [practice]);
+  useEffect(() => {
+    if (!practice) return;
+    setSkipCinematic(false);
+    setSelectedSeat(null);
+    setBoardingPassOpen(false);
+  }, [practice, room?.phase]);
 
-  const myPlayer = room?.passengers.find((p) => p.id === session?.player.id);
-  const isHost = Boolean(room && session && room.hostId === session.player.id);
-  const incomingRequests =
-    room?.pendingExchanges.filter((ex) => ex.receiverId === session?.player.id) ?? [];
+  const myPlayer = room?.passengers.find((p) => p.id === playerId);
+  const isHost = Boolean(room && room.hostId === playerId);
+  const incomingRequests = room?.pendingExchanges.filter((ex) => ex.receiverId === playerId) ?? [];
 
   useEffect(() => {
     soundEngine.syncWithPhase(room?.phase ?? null, myPlayer?.survived ?? null);
@@ -116,7 +148,6 @@ export function PlayPage() {
         capacity: createCapacity,
         survivorCount: createSurvivors,
       });
-      pushToast("Flight created! Invite passengers or add dev test passengers.", "success");
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Failed to create room", "error");
     } finally {
@@ -160,6 +191,7 @@ export function PlayPage() {
   const handleStartBoardingClose = async () => {
     if (!room) return;
     try {
+      if (practice) return simulation.next();
       await socketClient.closeBoarding(room.roomId);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Cannot depart yet", "error");
@@ -169,6 +201,12 @@ export function PlayPage() {
   const handleRequestSwap = async (seatLabel: string) => {
     if (!room) return;
     try {
+      if (practice) {
+        simulation.swap(seatLabel);
+        setSelectedSeat(null);
+        soundEngine.playSwapConfirm();
+        return;
+      }
       await socketClient.requestExchange(room.roomId, seatLabel);
       pushToast(`Exchange request sent for seat ${seatLabel}!`, "info");
       setSelectedSeat(null);
@@ -211,7 +249,8 @@ export function PlayPage() {
             DEPARTURE <span className="text-[#38BDF8]">TERMINAL</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Enter your passenger name, choose an avatar, and board a public or private flight. No wallet required.
+            Enter your passenger name, choose an avatar, and board a public or private flight. No wallet
+            required.
           </p>
         </div>
 
@@ -281,6 +320,16 @@ export function PlayPage() {
 
           {/* Right Column: Create Flight + Active Public Flights */}
           <div className="space-y-6">
+            <button
+              className="hud-panel rounded-xl p-4 w-full text-left flex gap-3 items-center"
+              onClick={() => {
+                soundEngine.unlock();
+                setRoute("practice");
+              }}
+            >
+              <Bot className="text-sky-400" /> Solo practice{" "}
+              <span className="text-xs text-slate-300">11 simulated passengers</span>
+            </button>
             {/* Create Flight Panel */}
             <div className="hud-panel rounded-2xl p-5">
               <h2 className="font-display font-bold text-lg text-white mb-4 flex items-center gap-2">
@@ -439,17 +488,18 @@ export function PlayPage() {
   const topOffsetClass = serverConfig?.randomnessMode === "MOCK" ? "top-24" : "top-16";
 
   return (
-    <div className="relative w-full h-screen overflow-hidden bg-[#080F1E]">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#080F1E]">
       {/* Live 3D Scene (or 2D Fallback) */}
       {webglSupported && !(room.phase === "SEAT_EXCHANGE" && seatMapViewMode === "2d") && !skipCinematic ? (
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 isolate">
           <FlightScene3D
             mode={sceneMode}
             phase={room.phase}
-            phaseStartedAt={room.phaseStartedAt}
+            phaseStartedAt={room.phaseStartedAt - (practice ? 0 : clockOffsetMs)}
+            lounge={room}
             capacity={room.capacity}
             passengers={room.passengers}
-            myPlayerId={session?.player.id}
+            myPlayerId={playerId}
             selectedSeat={selectedSeat}
             winningSeats={room.winningSeats}
             cameraMode={cameraMode}
@@ -459,38 +509,43 @@ export function PlayPage() {
             disableShake={accessibility.disableCameraShake}
             reducedMotion={accessibility.reducedMotion}
             reducedCrashIntensity={accessibility.reducedCrashIntensity}
-            onSelectSeat={(seat) => {
-              if (room.phase === "SEAT_EXCHANGE") setSelectedSeat(seat);
-            }}
-            onWebglError={() => setWebglSupported(false)}
+            onSelectSeat={selectSeat}
+            onWebglError={renderingFailed}
           />
         </div>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center pt-20 pb-20 px-4 bg-gradient-to-b from-[#080F1E] to-[#14243D]">
+          {sceneMode !== "cabin" && sceneMode !== "results" && (
+            <div className="text-center">
+              <Plane className="w-14 h-14 mx-auto text-sky-400 mb-4" />
+              <p className="font-display text-xl">{room.flightStatusLabel}</p>
+              {skipCinematic && <p className="text-sm text-slate-400">Cinematic skipped</p>}
+            </div>
+          )}
           {(room.phase === "SEAT_EXCHANGE" || room.phase === "RESULTS" || room.phase === "COMPLETED") && (
             <SeatMap2D
               capacity={room.capacity}
               passengers={room.passengers}
-              myPlayerId={session?.player.id}
+              myPlayerId={playerId}
               selectedSeat={selectedSeat}
               winningSeats={room.winningSeats}
               revealMode={room.phase === "RESULTS" || room.phase === "COMPLETED"}
-              onSelectSeat={(seat) => {
-                if (room.phase === "SEAT_EXCHANGE") setSelectedSeat(seat);
-              }}
+              onSelectSeat={selectSeat}
             />
           )}
         </div>
       )}
 
       {/* Mayday Emergency Vignette */}
-      {room.phase === "MAYDAY" && (
+      {room.phase === "MAYDAY" && !accessibility.reducedMotion && !accessibility.reducedCrashIntensity && (
         <div className="absolute inset-0 pointer-events-none emergency-vignette z-10" />
       )}
 
       {/* Minimal Top HUD Strip */}
-      <div className={`fixed left-3 right-3 ${topOffsetClass} z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none`}>
-        <div className="hud-panel rounded-xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto text-xs">
+      <div
+        className={`fixed left-3 right-3 ${topOffsetClass} z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none`}
+      >
+        <div className="hud-panel rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2 pointer-events-auto text-xs">
           <div>
             <span className="font-display font-bold text-[#38BDF8] text-sm mr-2">{room.flightNumber}</span>
             <span className="font-mono text-slate-300">{room.flightStatusLabel}</span>
@@ -500,31 +555,23 @@ export function PlayPage() {
             <Users className="w-3.5 h-3.5 text-[#38BDF8]" />
             {room.passengers.length}/{room.capacity}
           </span>
-          <span className="font-mono text-[#22C55E]">
-            {room.survivorCount} survive
-          </span>
+          <span className="font-mono text-[#22C55E]">{room.survivorCount} survive</span>
           {myPlayer?.currentSeat && (
             <>
               <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono font-bold text-white">
-                Seat {myPlayer.currentSeat}
-              </span>
+              <span className="font-mono font-bold text-white">Seat {myPlayer.currentSeat}</span>
             </>
           )}
           {elapsedFlightSec !== null && (
             <>
               <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono text-[#38BDF8]">
-                {formatElapsedSeconds(elapsedFlightSec)}
-              </span>
+              <span className="font-mono text-[#38BDF8]">{formatElapsedSeconds(elapsedFlightSec)}</span>
             </>
           )}
           {remainingExchangeSec !== null && (
             <>
               <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono font-bold text-[#F59E0B]">
-                {remainingExchangeSec}s left
-              </span>
+              <span className="font-mono font-bold text-[#F59E0B]">{remainingExchangeSec}s left</span>
             </>
           )}
         </div>
@@ -547,7 +594,7 @@ export function PlayPage() {
               className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
             >
               {seatMapViewMode === "3d" ? <Map className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{seatMapViewMode === "3d" ? "2D Map" : "3D Cabin"}</span>
+              <span className="inline">{seatMapViewMode === "3d" ? "2D Map" : "3D Cabin"}</span>
             </button>
           )}
           {(room.phase === "TAKEOFF" || room.phase === "CRASH") && (
@@ -566,18 +613,25 @@ export function PlayPage() {
             className="hud-panel rounded-lg p-2 hover:bg-white/10"
             aria-label="Toggle mute"
           >
-            {audio.muted ? <VolumeX className="w-3.5 h-3.5 text-[#EF4444]" /> : <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" />}
+            {audio.muted ? (
+              <VolumeX className="w-3.5 h-3.5 text-[#EF4444]" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" />
+            )}
           </button>
+          {!practice && (
+            <button
+              type="button"
+              aria-label="Flight chat"
+              onClick={() => setChatOpen(!chatOpen)}
+              className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#38BDF8]" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setChatOpen(!chatOpen)}
-            className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
-          >
-            <MessageSquare className="w-3.5 h-3.5 text-[#38BDF8]" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void socketClient.leaveRoom(room.roomId)}
+            onClick={leave}
             className="hud-panel rounded-lg p-2 hover:bg-[#EF4444]/20 text-slate-300 hover:text-[#EF4444]"
             aria-label="Leave flight"
           >
@@ -588,28 +642,37 @@ export function PlayPage() {
 
       {/* Phase-specific Overlays */}
       {room.phase === "LOBBY" && (
-        <div className="fixed inset-x-3 bottom-16 md:bottom-6 z-20 max-w-2xl mx-auto hud-panel rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="fixed inset-x-3 bottom-16 md:bottom-5 z-20 max-w-2xl mx-auto hud-panel rounded-2xl p-3 space-y-2 max-h-[39dvh] overflow-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-mono text-[#38BDF8] uppercase">
-                Gate {room.gate} · Room Code: <strong className="text-white">{room.roomCode}</strong>
+                Gate {room.gate} ·{" "}
+                {practice ? (
+                  "Simulated passengers · Unverified"
+                ) : (
+                  <>
+                    Room Code <strong className="text-white">{room.roomCode}</strong>
+                  </>
+                )}
               </div>
               <h2 className="font-display font-bold text-xl text-white">{room.roomName}</h2>
             </div>
             <div className="text-right text-xs text-slate-300">
               {room.passengers.length} / {room.capacity} boarded
-              <div className="text-[11px] text-slate-400">Min {MIN_PASSENGERS} to depart</div>
+              <div className="text-[11px] text-slate-400">
+                {practice ? "Bots accept your swaps" : <>Min {MIN_PASSENGERS} to depart</>}
+              </div>
             </div>
           </div>
 
           {/* Passenger Chips */}
-          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
             {room.passengers.map((p) => {
               const av = getAvatar(p.avatarId);
               return (
                 <span
                   key={p.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-xs"
+                  className="inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-xs"
                 >
                   <span>{av.emoji}</span>
                   <span>{p.displayName}</span>
@@ -622,7 +685,7 @@ export function PlayPage() {
           {isHost && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
               <div className="flex flex-wrap items-center gap-2">
-                {serverConfig?.allowDevBots && (
+                {!practice && serverConfig?.allowDevBots && (
                   <button
                     type="button"
                     onClick={() => void handleAddBots(Math.max(1, MIN_PASSENGERS - room.passengers.length))}
@@ -668,11 +731,29 @@ export function PlayPage() {
       {/* Seat Exchange Drawer */}
       {room.phase === "SEAT_EXCHANGE" && (
         <>
+          {!selectedSeat && !incomingRequests.length && (
+            <div className="fixed bottom-16 md:bottom-6 inset-x-0 flex justify-center pointer-events-none">
+              <div className="hud-panel rounded-xl px-4 py-2 text-xs flex items-center gap-4">
+                {myPlayer ? "Select another passenger to trade seats" : "Spectating seat exchange"}
+                {practice && (
+                  <button
+                    className="hud-btn-primary pointer-events-auto rounded-lg px-3 py-2"
+                    onClick={simulation.next}
+                  >
+                    Lock seats
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {/* Incoming Exchange Requests */}
           {incomingRequests.length > 0 && (
             <div className="fixed left-3 bottom-20 md:bottom-6 z-30 w-[calc(100vw-24px)] max-w-sm space-y-2">
               {incomingRequests.map((req) => (
-                <div key={req.id} className="hud-panel rounded-xl p-3.5 border border-[#F59E0B]/50 shadow-xl space-y-2.5">
+                <div
+                  key={req.id}
+                  className="hud-panel rounded-xl p-3.5 border border-[#F59E0B]/50 shadow-xl space-y-2.5"
+                >
                   <div className="flex items-center gap-2 text-xs text-amber-300 font-bold">
                     <ArrowLeftRight className="w-3.5 h-3.5" />
                     Seat Exchange Request
@@ -703,7 +784,7 @@ export function PlayPage() {
           )}
 
           {/* Selected Seat Action Card */}
-          {selectedSeat && selectedOccupant && selectedOccupant.id !== session?.player.id && (
+          {!incomingRequests.length && myPlayer && selectedSeat && selectedOccupant && selectedOccupant.id !== playerId && (
             <div className="fixed inset-x-0 bottom-20 md:bottom-6 z-30 flex justify-center px-4 pointer-events-none">
               <div className="hud-panel rounded-2xl px-5 py-3.5 flex items-center gap-4 pointer-events-auto border border-[#38BDF8]/50">
                 <div>
@@ -715,7 +796,7 @@ export function PlayPage() {
                   onClick={() => void handleRequestSwap(selectedSeat)}
                   className="px-4 py-2 rounded-xl hud-btn-primary text-xs flex items-center gap-1.5"
                 >
-                  <ArrowLeftRight className="w-3.5 h-3.5" /> Request Exchange
+                  <ArrowLeftRight className="w-3.5 h-3.5" /> {practice ? "Swap seats" : "Request Exchange"}
                 </button>
                 <button
                   type="button"
@@ -731,7 +812,7 @@ export function PlayPage() {
       )}
 
       {/* In-Flight 7 Camera Selector Bar */}
-      {room.phase === "IN_FLIGHT" && (
+      {room.phase === "IN_FLIGHT" && webglSupported && (
         <div className="fixed inset-x-0 bottom-16 md:bottom-5 z-20 flex justify-center px-3 pointer-events-none">
           <div className="hud-panel rounded-full px-2 py-1.5 flex items-center gap-1 overflow-x-auto max-w-full pointer-events-auto">
             <Camera className="w-3.5 h-3.5 text-[#38BDF8] mx-1.5 shrink-0" />
@@ -769,12 +850,8 @@ export function PlayPage() {
 
       {/* Results & Completed Overlay */}
       {(room.phase === "RESULTS" || room.phase === "COMPLETED") && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center p-4 overflow-y-auto bg-[#040914]/65 backdrop-blur-[2px]">
-          <ResultRevealOverlay
-            room={room}
-            myPlayerId={session?.player.id}
-            onPlayAgain={() => void socketClient.leaveRoom(room.roomId)}
-          />
+        <div className="fixed inset-x-0 top-20 bottom-14 md:bottom-0 z-30 flex items-start justify-center p-4 overflow-y-auto bg-[#040914]/65 backdrop-blur-[2px]">
+          <ResultRevealOverlay room={room} myPlayerId={playerId} practice={practice} onPlayAgain={leave} />
         </div>
       )}
 
@@ -783,12 +860,10 @@ export function PlayPage() {
         <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#040914]/75">
           <div className="hud-panel rounded-2xl p-6 max-w-md text-center space-y-4 border border-[#EF4444]/40">
             <h2 className="font-display font-bold text-2xl text-[#EF4444]">FLIGHT CANCELLED</h2>
-            <p className="text-sm text-slate-300">{room.cancelReason ?? "Entropy request did not complete."}</p>
-            <button
-              type="button"
-              onClick={() => void socketClient.leaveRoom(room.roomId)}
-              className="px-5 py-2.5 rounded-xl hud-btn-primary text-xs"
-            >
+            <p className="text-sm text-slate-300">
+              {room.cancelReason ?? "Entropy request did not complete."}
+            </p>
+            <button type="button" onClick={leave} className="px-5 py-2.5 rounded-xl hud-btn-primary text-xs">
               Return to Terminal
             </button>
           </div>

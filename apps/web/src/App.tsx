@@ -5,11 +5,9 @@ import { LandingPage } from "./pages/LandingPage";
 import { PlayPage } from "./pages/PlayPage";
 import { VerifyPage } from "./pages/VerifyPage";
 import {
-  HistoryPage,
   HowToPlayPage,
-  LeaderboardPage,
   SettingsPage,
-} from "./pages/HistoryLeaderboardPages";
+} from "./pages/HelpPages";
 import { API_URL, socketClient } from "./multiplayer/socketClient";
 import { useGameStore } from "./stores/useGameStore";
 import type { ServerConfigInfo } from "@flight404/game-types";
@@ -43,8 +41,7 @@ export function App() {
       <main>
         {route === "landing" && <LandingPage />}
         {route === "play" && <PlayPage />}
-        {route === "history" && <HistoryPage />}
-        {route === "leaderboard" && <LeaderboardPage />}
+        {route === "practice" && <PlayPage practice />}
         {route === "verify" && <VerifyPage />}
         {route === "howto" && <HowToPlayPage />}
         {route === "settings" && <SettingsPage />}

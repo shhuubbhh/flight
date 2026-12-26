@@ -39,8 +39,7 @@ export interface SeatMeta {
 }
 
 export function buildSeatLayout(capacity: AircraftCapacity): SeatMeta[] {
-  // For capacity 100, cabin uses 17 rows (102 physical slots) with last 2 blocked,
-  // or cleanly generates exact seats matching seat-label indexing.
+  // Match the padded slots used by the server shuffle, including 17E and 17F.
   const rows = Math.ceil(capacity / 6);
   const emergencyRow = Math.max(2, Math.floor(rows / 2));
   const seats: SeatMeta[] = [];
@@ -48,7 +47,6 @@ export function buildSeatLayout(capacity: AircraftCapacity): SeatMeta[] {
 
   for (let row = 1; row <= rows; row++) {
     for (const column of SEAT_LETTERS) {
-      if (seats.length >= capacity) break;
       const side = column === "A" || column === "B" || column === "C" ? "left" : "right";
       const positionType =
         column === "A" || column === "F"

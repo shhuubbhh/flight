@@ -1,12 +1,13 @@
 # Flight 404 — Asset & License Documentation
 
 ## 3D Geometry & Models
-All 3D models in Flight 404 are **original procedural Three.js geometries** authored directly for this repository under the **MIT License**:
-- `apps/web/src/aircraft/AircraftExterior.tsx` — Commercial twin-engine jetliner exterior (fuselage, wings, winglets, turbofans, stabilizers, landing gear, lights, smoke trail).
-- `apps/web/src/aircraft/CabinInterior.tsx` — Modular A–F cabin interior, overhead bins, cockpit bulkhead, lighting strips, seats, and stylized passenger avatars.
-- `apps/web/src/scenes/Environments.tsx` — Airport terminal, jet bridge, ATC tower, runway, ground tug, clouds, and crash terrain environments (ocean, desert, snow, island, grassland).
+The passenger aircraft is an original, runtime-generated Three.js model. Its source is the asset. No external GLB, airline logo, texture pack or HDRI is downloaded. The airframe source, aircraft materials, lounge, cabin and scenes follow this project's MIT asset license. See [the asset license](./geometry-LICENSE.txt).
 
-Zero third-party copyrighted GLB/GLTF models are bundled.
+- `apps/web/src/aircraft/airframe.ts` contains the lofted hull, glazing, cambered airfoils, turbofan nacelles and rotor geometry. The aircraft points along positive Z, with Y up. One unit represents roughly two metres.
+- `AircraftExterior.tsx` combines the shared geometry, moving landing gear, fan rotors, lights and paint. `aircraftTextures.ts` generates the livery, panel detail, terminal tiles and signage in canvas textures.
+- `AirportLounge3D.tsx` and `PassengerCharacter.tsx` build the glass gate lounge and animated passengers. The lounge, passenger and texture sources were already in the workspace before this overhaul.
+- `CabinInterior.tsx` uses instanced upholstery, trim, passengers and pick targets. The cutaway and enclosed cabin use the same row coordinates, with forward along negative Z. The cabin is a separate set scaled for gameplay.
+- `apps/web/src/scenes/Environments.tsx` and `Effects.tsx` provide the airport, sky, sea, crash terrain, smoke and impact particles.
 
 ## Audio
 All audio cues are **original procedurally synthesized WAV buffers and Web Audio tones** generated at runtime in `apps/web/src/audio/SoundEngine.ts` (MIT License) with optional browser `speechSynthesis` for fictional captain announcements and captions.

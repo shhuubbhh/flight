@@ -1,9 +1,11 @@
-import { Component, useEffect, useRef, type ReactNode } from "react";
+import { Component, memo, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import { CRASH_DURATION_MS, TAKEOFF_DURATION_MS } from "@flight404/game-types";
 import type {
   CameraMode,
+  RoomStateSnapshot,
   CrashEnvironment,
   GamePhase,
   GraphicsPreset,
@@ -11,11 +13,14 @@ import type {
   TimeOfDay,
 } from "@flight404/game-types";
 import * as THREE from "three";
-import { AircraftExterior } from "../aircraft/AircraftExterior";
-import { CabinInterior } from "../aircraft/CabinInterior";
-import { AirportEnvironment, CloudLayer, CrashTerrain, SkyMoodConfig } from "./Environments";
+import { AirportLounge3D } from "../aircraft/AirportLounge3D";
+import { Plume, WindowTrim } from "./Effects";
+import { AircraftExterior, AeroWing } from "../aircraft/AircraftExterior";
+import { CabinInterior, seatColumn, seatRow, FlightDeck } from "../aircraft/CabinInterior";
+import { Atmosphere, AirportEnvironment, CloudLayer, CrashTerrain, SkyMoodConfig } from "./Environments";
 
 interface SceneProps {
+  lounge?: RoomStateSnapshot;
   mode: "hero" | "airport" | "cabin" | "takeoff" | "inflight" | "mayday" | "crash" | "results";
   phase: GamePhase;
   phaseStartedAt: number;
@@ -35,252 +40,252 @@ interface SceneProps {
   onWebglError?: () => void;
 }
 
-function DirectorRig({
-  mode,
-  phaseStartedAt,
-  cameraMode,
-  crashEnvironment,
-  timeOfDay,
-  disableShake,
-  reducedMotion,
-  reducedCrashIntensity,
-  capacity,
-  passengers,
-  myPlayerId,
-  selectedSeat,
-  winningSeats,
-  onSelectSeat,
-  graphicsPreset,
-}: Omit<SceneProps, "phase" | "onWebglError">) {
+function DirectorRig(props: SceneProps) {
+  const {
+    mode,
+    phaseStartedAt,
+    cameraMode,
+    crashEnvironment,
+    timeOfDay,
+    disableShake,
+    reducedMotion,
+    reducedCrashIntensity,
+    capacity,
+    passengers,
+    myPlayerId,
+    graphicsPreset,
+    phase,
+  } = props;
   const jetRef = useRef<THREE.Group>(null);
-  const { camera } = useThree();
-  const targetPos = useRef(new THREE.Vector3(14, 5, 16));
-  const targetLook = useRef(new THREE.Vector3(0, 0, 0));
+  const ground = useRef<THREE.Group>(null);
+  const { size, camera } = useThree();
+  const aspect = size.width / size.height;
+  const narrow = aspect <= 1.2 || size.width <= 760;
+  const emergency = mode === "mayday" || mode === "crash";
+  const mood = SkyMoodConfig(timeOfDay);
+  const overview = mode === "cabin" || mode === "results";
+  const cruising = mode === "inflight";
+  const interior = cruising && (cameraMode === "firstPerson" || cameraMode === "cabin");
+  const windowView = cruising && cameraMode === "window";
+  const cockpit = cruising && cameraMode === "cockpit";
+  const low = graphicsPreset === "LOW";
+  const rows = Math.ceil(capacity / 6);
+  const seat = passengers.find((p) => p.id === myPlayerId)?.currentSeat ?? "1C";
+  const seatX = seatColumn(seat);
+  const seatZ = seatRow(parseInt(seat), rows);
+  const water = crashEnvironment === "ocean";
+  const surface = crashEnvironment === "island" ? -25 : -28;
+  const impactStart = useRef(0);
+  const approachMs = CRASH_DURATION_MS - 1600;
+  const pan = useRef(0);
+  const crashStart =
+    phase === "WINNER_RANDOMNESS_PENDING"
+      ? impactStart.current || phaseStartedAt - CRASH_DURATION_MS
+      : phaseStartedAt;
+  if (phase === "CRASH") impactStart.current = phaseStartedAt;
+  const progress = () => Math.max(0, Math.min(1, (Date.now() - phaseStartedAt) / TAKEOFF_DURATION_MS));
 
-  const isEmergency = mode === "mayday" || mode === "crash";
-  const mood = SkyMoodConfig(timeOfDay, isEmergency);
+  useLayoutEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    cam.fov = interior ? 76 : 48;
+    cam.setViewOffset(
+      size.width,
+      size.height,
+      mode === "hero" && !narrow ? -0.19 * size.width : 0,
+      (mode === "hero" ? (narrow ? 0.16 : 0.01) : mode === "airport" ? 0.07 : overview ? -0.05 : 0) *
+        size.height,
+      size.width,
+      size.height,
+    );
+    cam.updateProjectionMatrix();
+  }, [camera, mode, size, narrow, interior]);
 
-  useFrame((state, delta) => {
-    const t = state.clock.elapsedTime;
-    const elapsedPhase = Math.max(0, (Date.now() - phaseStartedAt) / 1000);
+  useFrame(({ clock, pointer }, dt) => {
+    const t = reducedMotion ? 0 : clock.elapsedTime;
     const jet = jetRef.current;
-
-    if (mode === "hero") {
-      if (jet) {
-        jet.position.set(0, Math.sin(t * 0.7) * 0.45, 0);
-        jet.rotation.set(Math.sin(t * 0.5) * 0.03, -0.35, Math.sin(t * 0.4) * 0.07);
-      }
-      targetPos.current.set(Math.sin(t * 0.14) * 4 + 13.5, 4.2 + Math.cos(t * 0.2) * 0.8, 12.5);
-      targetLook.current.set(0, 0, 0.5);
-      camera.position.lerp(targetPos.current, Math.min(1, delta * 2));
-      camera.lookAt(targetLook.current);
-      return;
-    }
-
-    if (mode === "airport") {
-      if (jet) {
-        jet.position.set(0, -0.1, 0);
-        jet.rotation.set(0, 0.18, 0);
-      }
-      targetPos.current.set(17, 6.2, 18);
-      targetLook.current.set(-2, 0.5, 0);
-      camera.position.lerp(targetPos.current, Math.min(1, delta * 2.2));
-      camera.lookAt(targetLook.current);
-      return;
-    }
-
-    if (mode === "cabin" || mode === "results") {
-      // OrbitControls handles manual pan/zoom/inspect inside cabin
-      return;
-    }
-
-    if (mode === "takeoff" && jet) {
-      // 10s scripted takeoff: 0-2.5 pushback/lineup, 2.5-6.5 roll, 6.5-10 rotate & climb
-      const p = Math.min(1, elapsedPhase / 10);
-      let z = 0;
-      let y = -0.1;
-      let pitch = 0;
-      let roll = 0;
-      if (p < 0.3) {
-        z = p * 25;
-      } else if (p < 0.65) {
-        const a = (p - 0.3) / 0.35;
-        z = 7.5 + a * a * 68;
-      } else {
-        const c = (p - 0.65) / 0.35;
-        z = 75.5 + c * 62;
-        y = -0.1 + c * c * 28;
-        pitch = -0.24 * Math.sin(c * Math.PI * 0.7);
-        roll = Math.sin(c * Math.PI) * 0.08;
-      }
-      jet.position.set(0, y, z);
-      jet.rotation.set(pitch, 0, roll);
-      targetPos.current.set(18 - p * 4, y + 4.5 + p * 2, z - 12 + p * 5);
-      targetLook.current.set(0, y + 1, z + 5);
-      camera.position.lerp(targetPos.current, Math.min(1, delta * 3.5));
-      camera.lookAt(targetLook.current);
-      return;
-    }
-
-    if ((mode === "inflight" || mode === "mayday") && jet) {
-      const turb = mode === "mayday" && !reducedMotion ? 1 : 0;
-      const roll =
-        Math.sin(t * 0.35) * 0.06 + turb * Math.sin(t * 7.5) * 0.24;
-      const pitch =
-        Math.sin(t * 0.45) * 0.03 + turb * Math.cos(t * 6.2) * 0.12;
-      jet.position.set(
-        turb * Math.sin(t * 9.5) * 0.9,
-        Math.sin(t * 0.65) * 0.5 + turb * Math.cos(t * 8.1) * 0.7,
-        0
+    const fit = Math.max(1, 1.25 / aspect);
+    if (mode === "hero" && jet) {
+      jet.position.y = Math.sin(t * 0.38) * 0.19;
+      jet.rotation.set(-0.045, 0, -0.13 + Math.sin(t * 0.28) * 0.055);
+      const radius = narrow ? Math.max(24, 24 / aspect) : Math.max(25, 46 / aspect);
+      const angle = 0.67 + Math.sin(t * 0.1) * 0.12;
+      camera.position.set(
+        Math.sin(angle) * radius,
+        radius * (0.14 + 0.03 * Math.cos(t * 0.23)),
+        Math.cos(angle) * radius,
       );
-      jet.rotation.set(pitch, 0, roll);
-
-      // 7 cinematic camera modes
-      const effectiveMode: CameraMode =
-        cameraMode === "auto"
-          ? (["chase", "wing", "window", "chase", "cockpit"][Math.floor(t / 7) % 5] as CameraMode)
-          : cameraMode;
-
-      switch (effectiveMode) {
-        case "chase":
-          targetPos.current.set(0, 4.5, -20);
-          targetLook.current.set(0, 0.5, 4);
-          break;
-        case "wing":
-          targetPos.current.set(-12.5, 2.2, -3.5);
-          targetLook.current.set(2, 0.2, 1.5);
-          break;
-        case "window":
-          targetPos.current.set(2.2, 0.55, 0.5);
-          targetLook.current.set(14, -0.5, 3);
-          break;
-        case "firstPerson":
-          targetPos.current.set(0.8, 0.85, -1.5);
-          targetLook.current.set(0.8, 0.75, 12);
-          break;
-        case "cabin":
-          targetPos.current.set(0, 1.4, -5.5);
-          targetLook.current.set(0, 0.6, 5);
-          break;
-        case "cockpit":
-          targetPos.current.set(0, 0.95, 7.2);
-          targetLook.current.set(0, 0.3, 28);
-          break;
-        default:
-          targetPos.current.set(13, 3.8, 12);
-          targetLook.current.set(0, 0, 0);
+      camera.lookAt(0, 0, 0);
+    } else if (mode === "airport") {
+      pan.current = THREE.MathUtils.damp(pan.current, reducedMotion ? 0 : pointer.x, 3, dt);
+      camera.position.set(1.55 * Math.sin(t * 0.15) + pan.current * 2, 3.25, 13.5);
+      camera.lookAt(pan.current * 1.35, 2.4, -4);
+    } else if (overview) {
+      const distance = Math.max((rows * 1.45 + 2) * 1.55, 10 / aspect, 11);
+      camera.position.set(0, distance, distance * 0.27);
+      camera.lookAt(0, 0.7, 0);
+    } else if (interior) {
+      if (cameraMode === "firstPerson") {
+        camera.position.set(seatX, 1.43, seatZ);
+        camera.lookAt(seatX * 0.24, 1.32, seatZ - 2.5);
+      } else {
+        camera.position.set(0, 1.85, rows * 0.725 + 0.72);
+        camera.lookAt(0.22 * Math.sin(t * 0.3), 1.15, -rows * 0.725);
       }
-
-      camera.position.lerp(targetPos.current, Math.min(1, delta * 2.8));
-      if (mode === "mayday" && !disableShake && !reducedMotion) {
-        camera.position.x += Math.sin(t * 28) * 0.22;
-        camera.position.y += Math.cos(t * 32) * 0.18;
+    } else if (windowView) {
+      const side = seatX < 0 ? 1 : -1;
+      camera.position.set(side * 1.1, 0.58, 2.9);
+      camera.lookAt(side * 7, -0.32, -0.8);
+    } else if (cockpit) {
+      camera.position.set(0, 0.5, 0);
+      camera.lookAt(0, -0.38, 6);
+    } else if (mode === "takeoff" && jet) {
+      const p = progress();
+      const lift = Math.max(0, p - 0.64);
+      const y = lift * lift * 112 + 0.2 * THREE.MathUtils.smoothstep(p, 0.57, 0.8);
+      jet.position.set(0, y, 0);
+      jet.rotation.set(-0.205 * THREE.MathUtils.smoothstep(p, 0.57, 0.8), 0, -lift * 0.16);
+      if (ground.current) ground.current.position.z = -150 * p * p;
+      const angle = reducedMotion ? 1.8 : 1.14 + 1.44 * p;
+      camera.position.set(22 * Math.sin(angle) * fit, y + 3.8 - 3 * p, 22 * Math.cos(angle) * fit);
+      camera.lookAt(0, y + 0.23, 0);
+    } else if ((cruising || mode === "mayday") && jet) {
+      const trouble = emergency && !reducedMotion;
+      jet.position.set(0, Math.sin(t * 0.68) * 0.24, 0);
+      jet.rotation.set(
+        trouble ? 0.13 + Math.sin(t * 4) * 0.06 : 0.018 * Math.sin(t * 0.55),
+        0,
+        trouble ? 0.22 + 0.14 * Math.sin(t * 3) : Math.sin(t * 0.33) * 0.095,
+      );
+      if (cameraMode === "wing" && !emergency) camera.position.set(-16 * fit, 3.2, -5 * fit);
+      else if (cameraMode === "chase" || emergency) camera.position.set(3 * fit, 5, -23 * fit);
+      else {
+        const angle = 2.65 + Math.sin(t * 0.16) * 1.73;
+        camera.position.set(
+          23 * fit * Math.sin(angle),
+          4 + Math.sin(t * 0.25) * 2,
+          23 * fit * Math.cos(angle),
+        );
       }
-      camera.lookAt(targetLook.current);
-      return;
-    }
-
-    if (mode === "crash" && jet) {
-      const p = Math.min(1, elapsedPhase / 7);
-      const intensity = reducedCrashIntensity ? 0.55 : 1;
-      const y = 8 - p * p * 31;
-      const z = p * 26;
-      const bank = (0.45 + p * 0.65) * intensity;
-      const noseDown = (0.35 + p * 0.48) * intensity;
-
-      jet.position.set(Math.sin(t * 3.5) * 1.4 * intensity, y, z);
-      jet.rotation.set(noseDown, Math.sin(t * 2.2) * 0.18, bank);
-
-      targetPos.current.set(16 - p * 4, y + 7, z - 16);
-      targetLook.current.set(jet.position.x, jet.position.y, jet.position.z + 2);
-      camera.position.lerp(targetPos.current, Math.min(1, delta * 3));
-      if (!disableShake && !reducedMotion) {
-        camera.position.x += Math.sin(t * 26) * (0.15 + p * 0.35) * intensity;
-        camera.position.y += Math.cos(t * 29) * (0.12 + p * 0.28) * intensity;
-      }
-      camera.lookAt(targetLook.current);
+      if (trouble && !disableShake) camera.position.y += Math.sin(t * 24) * 0.14;
+      camera.lookAt(0, 0, 0);
+    } else if (mode === "crash" && jet) {
+      const p = THREE.MathUtils.clamp((Date.now() - crashStart) / approachMs, 0, 1);
+      const after = THREE.MathUtils.clamp((Date.now() - crashStart - approachMs) / 1600, 0, 1);
+      const scale = reducedMotion || reducedCrashIntensity ? 0.35 : 1;
+      const y = surface + 1.9 + 35 * (1 - p * p) - after * (water ? 2.6 : 0.59);
+      const z = 30 * p + 6 * (2 * after - after * after);
+      const flare = 1 - THREE.MathUtils.smoothstep(p, 0.72, 1);
+      jet.position.set(0, y, z);
+      jet.rotation.set(scale * (0.11 + 0.54 * p * flare - 0.1 * after), 0, scale * (0.12 + 0.48 * p * flare));
+      const shake =
+        disableShake || reducedMotion
+          ? 0
+          : Math.sin(t * 31) * 0.42 * scale * Math.exp(-8 * after) * Number(p === 1);
+      camera.position.set(21 * fit, y + 6 + shake, z - 13 * fit - after * 6);
+      camera.lookAt(0, y, z);
     }
   });
-
-  const isCabinView = mode === "cabin" || mode === "results";
-  const cloudCount = graphicsPreset === "LOW" ? 10 : graphicsPreset === "MEDIUM" ? 20 : 32;
-  const gearOut = mode === "airport" ? 1 : mode === "takeoff" ? Math.max(0, 1 - (Date.now() - phaseStartedAt) / 9500) : 0;
-
   return (
     <>
       <color attach="background" args={[mood.bg]} />
-      <fog attach="fog" args={[mood.fog, isCabinView ? 28 : 42, isCabinView ? 80 : 185]} />
-
-      <ambientLight intensity={mode === "results" ? 0.28 : isEmergency ? 0.55 : 0.65} />
+      <fog attach="fog" args={[mood.fog, 60, 185]} />
+      {!overview && <Atmosphere time={timeOfDay} still={reducedMotion} />}
+      <hemisphereLight args={["#e4efff", "#968199", overview || interior ? 2 : 1.35]} />
       <directionalLight
-        position={[24, 32, 18]}
-        intensity={mode === "results" ? 0.45 : mood.sunIntensity}
+        position={[-12, 13, -20]}
+        intensity={mood.sunIntensity * 1.65}
         color={mood.sunColor}
-        castShadow={graphicsPreset !== "LOW"}
+        castShadow={!low && mode !== "hero"}
+        shadow-camera-left={-15}
+        shadow-camera-right={15}
+        shadow-camera-bottom={-15}
+        shadow-camera-top={15}
+        shadow-normalBias={0.027}
+        shadow-mapSize={[1024, 1024]}
       />
-      <directionalLight position={[-18, 8, -14]} intensity={0.45} color="#38BDF8" />
-
-      {graphicsPreset !== "LOW" && (
-        <Environment resolution={128} frames={1}>
-          <Lightformer form="ring" intensity={1.8} position={[0, 12, 0]} scale={16} color="#93C5FD" />
-          <Lightformer form="rect" intensity={1.4} position={[12, 4, 8]} scale={[8, 4, 1]} color="#FDE68A" />
+      <directionalLight position={[12, 8, 12]} color="#d6eaff" intensity={1.32} />
+      {!low && (
+        <Environment resolution={64} frames={1}>
+          <Lightformer
+            intensity={2.4}
+            position={[0, 8, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[30, 16, 1]}
+            color="#eaf6ff"
+          />
+          <Lightformer intensity={3} position={[0, 0, -10]} scale={[34, 4, 1]} color="#ffc08d" />
         </Environment>
       )}
-
-      {isCabinView ? (
+      {mode === "airport" && props.lounge ? (
+        <AirportLounge3D {...props.lounge} myPlayerId={myPlayerId} still={reducedMotion} />
+      ) : overview || interior ? (
+        <CabinInterior
+          {...props}
+          revealMode={mode === "results"}
+          enclosed={interior}
+          pov={interior && cameraMode === "firstPerson"}
+        />
+      ) : windowView ? (
         <>
-          <CabinInterior
-            capacity={capacity}
-            passengers={passengers}
-            myPlayerId={myPlayerId}
-            selectedSeat={selectedSeat}
-            winningSeats={winningSeats}
-            revealMode={mode === "results"}
-            emergency={false}
-            onSelectSeat={onSelectSeat}
-          />
-          <OrbitControls
-            makeDefault
-            enablePan={false}
-            minDistance={6}
-            maxDistance={28}
-            maxPolarAngle={Math.PI / 2.05}
-            target={[0, 0.8, 0]}
-          />
+          <AeroWing side={seatX < 0 ? 1 : -1} passenger />
+          <WindowTrim />
         </>
+      ) : cockpit ? (
+        <FlightDeck />
       ) : (
-        <>
-          <group ref={jetRef}>
-            <AircraftExterior
-              gearExtended={gearOut}
-              engineRpm={mode === "airport" ? 0.25 : mode === "crash" ? 0.35 : 0.92}
-              emergency={isEmergency}
-              smokeIntensity={mode === "crash" ? 0.95 : mode === "mayday" ? 0.35 : 0}
-              landingLights={mode === "airport" || mode === "takeoff"}
-            />
-          </group>
-
-          {(mode === "airport" || mode === "takeoff") && <AirportEnvironment />}
-          {mode === "crash" && <CrashTerrain environment={crashEnvironment} />}
-          <CloudLayer
-            count={cloudCount}
-            speed={mode === "airport" ? 1.5 : mode === "crash" ? 18 : 11}
-            tint={mood.cloudTint}
+        <group ref={jetRef}>
+          <AircraftExterior
+            takeoffStart={mode === "takeoff" ? phaseStartedAt : undefined}
+            engineRpm={reducedMotion ? 0 : 1}
+            emergency={emergency}
+            landingLights={mode === "takeoff"}
           />
+          {emergency && (
+            <group position={[-3.32, -1.1, 0.7]}>
+              <Plume start={phaseStartedAt} still={reducedMotion} />
+            </group>
+          )}
+        </group>
+      )}
+      {mode === "takeoff" && (
+        <group ref={ground}>
+          <AirportEnvironment />
+        </group>
+      )}
+      {mode === "crash" && (
+        <>
+          <CrashTerrain environment={crashEnvironment} still={reducedMotion} />
+          {!reducedCrashIntensity && (
+            <group position={[0, surface, 31]}>
+              <Plume impact water={water} start={crashStart + approachMs} still={reducedMotion} />
+            </group>
+          )}
         </>
       )}
-
+      {(mode === "hero" || cruising || mode === "mayday") && (
+        <CloudLayer
+          count={low ? 12 : 28}
+          speed={reducedMotion ? 0 : mode === "hero" ? 3 : 12}
+          tint={mood.cloudTint}
+        />
+      )}
       {graphicsPreset === "HIGH" && !reducedMotion && (
         <EffectComposer multisampling={0}>
-          <Bloom mipmapBlur luminanceThreshold={1.05} intensity={isEmergency ? 0.55 : 0.32} />
-          <Vignette eskil={false} offset={0.22} darkness={isEmergency ? 0.62 : 0.38} />
+          <Bloom mipmapBlur luminanceThreshold={1.15} intensity={0.23} />
+          <Vignette eskil={false} offset={0.28} darkness={0.32} />
         </EffectComposer>
       )}
     </>
   );
 }
 
-class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { hasError: boolean }> {
+class SceneErrorBoundary extends Component<
+  { onFail?: () => void; fallback: ReactNode; children: ReactNode },
+  { hasError: boolean }
+> {
+  componentDidCatch() {
+    this.props.onFail?.();
+  }
   state = { hasError: false };
   static getDerivedStateFromError() {
     return { hasError: true };
@@ -291,25 +296,17 @@ class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
   }
 }
 
-export function FlightScene3D(props: SceneProps) {
+export const FlightScene3D = memo(function FlightScene3D(props: SceneProps) {
   const dpr: [number, number] =
-    props.graphicsPreset === "LOW" ? [0.75, 1] : props.graphicsPreset === "MEDIUM" ? [1, 1.5] : [1, 2];
-
-  useEffect(() => {
-    try {
-      const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
-      if (!gl) props.onWebglError?.();
-    } catch {
-      props.onWebglError?.();
-    }
-  }, [props.onWebglError]);
+    props.graphicsPreset === "LOW" ? [0.75, 1] : props.graphicsPreset === "MEDIUM" ? [1, 1.25] : [1, 1.6];
 
   return (
     <SceneErrorBoundary
+      onFail={props.onWebglError}
       fallback={
         <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-[#080F1E] to-[#14243D] text-slate-300 text-sm p-6 text-center">
-          3D rendering unavailable on this device. Multiplayer gameplay, seat exchanges, and Pyth Entropy verification remain fully functional.
+          3D rendering unavailable on this device. Multiplayer gameplay, seat exchanges, and Pyth Entropy
+          verification remain fully functional.
         </div>
       }
     >
@@ -318,17 +315,19 @@ export function FlightScene3D(props: SceneProps) {
         dpr={dpr}
         camera={{
           fov: 48,
-          near: 0.1,
-          far: 400,
+          near: 0.035,
+          far: 1900,
           position: props.mode === "cabin" || props.mode === "results" ? [0, 12, 14] : [14, 5, 15],
         }}
         gl={{ antialias: props.graphicsPreset !== "LOW", powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
-          gl.domElement.addEventListener("webglcontextlost", () => props.onWebglError?.());
+          gl.domElement.addEventListener("webglcontextlost", () => {
+            if (gl.domElement.isConnected) props.onWebglError?.();
+          });
         }}
       >
         <DirectorRig {...props} />
       </Canvas>
     </SceneErrorBoundary>
   );
-}
+});

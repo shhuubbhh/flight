@@ -3,7 +3,7 @@ import { CheckCircle2, XCircle, Download, ExternalLink, ShieldCheck, AlertTriang
 import type { Hex } from "viem";
 import type { VerificationBundle } from "@flight404/game-types";
 import { verifyFlightOutcome, type IndependentVerificationReport } from "@flight404/randomness";
-import { shortenHash } from "@flight404/shared";
+import { normalizeCapacityForRandomness, shortenHash } from "@flight404/shared";
 import { API_URL } from "../multiplayer/socketClient";
 import { useGameStore } from "../stores/useGameStore";
 
@@ -44,7 +44,7 @@ export function VerifyPage() {
     if (!bundle) return;
     const result = verifyFlightOutcome({
       flightId: bundle.flightId,
-      capacity: bundle.capacity,
+      capacity: normalizeCapacityForRandomness(bundle.capacity),
       survivorCount: bundle.survivorCount,
       canonicalRoster: bundle.canonicalRoster as Hex[],
       rosterCommitment: bundle.rosterCommitment as Hex | null,

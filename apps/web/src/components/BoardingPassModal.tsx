@@ -109,7 +109,7 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
                   {isMock ? (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-semibold border border-amber-300">
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      MOCK DEV SEED
+                      {room.roomId === "solo" ? "SOLO PRACTICE" : "MOCK DEV SEED"}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-semibold border border-emerald-300">

@@ -64,7 +64,7 @@ export function SeatMap2D({
           const right = rowSeats.filter((s) => s.side === "right");
           const renderSeat = (label: string) => {
             const p = bySeat.get(label);
-            const isMine = p?.id === myPlayerId;
+            const isMine = Boolean(p && p.id === myPlayerId);
             const isSelected = selectedSeat === label;
             const isWin = revealMode && winSet.has(label);
             const avatar = p ? getAvatar(p.avatarId) : null;
@@ -89,7 +89,7 @@ export function SeatMap2D({
               <button
                 key={label}
                 type="button"
-                onClick={() => onSelectSeat?.(label)}
+                disabled={!p || isMine || !myPlayerId || revealMode} onClick={() => onSelectSeat?.(label)}
                 title={p ? `${label}: ${p.displayName}` : `${label}: Empty`}
                 className={`h-10 rounded-lg border text-[11px] font-mono transition flex flex-col items-center justify-center leading-none ${cls}`}
               >

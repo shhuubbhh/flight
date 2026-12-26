@@ -1,10 +1,8 @@
-import { Plane, History, Trophy, ShieldCheck, BookOpen, Settings, AlertTriangle } from "lucide-react";
+import { Plane, ShieldCheck, BookOpen, Settings, AlertTriangle } from "lucide-react";
 import { useGameStore, type AppRoute } from "../stores/useGameStore";
 
 const NAV_ITEMS: Array<{ id: AppRoute; label: string; icon: typeof Plane }> = [
   { id: "play", label: "Play", icon: Plane },
-  { id: "history", label: "History", icon: History },
-  { id: "leaderboard", label: "Leaderboard", icon: Trophy },
   { id: "verify", label: "Verify Flight", icon: ShieldCheck },
   { id: "howto", label: "How to Play", icon: BookOpen },
   { id: "settings", label: "Settings", icon: Settings },
@@ -21,9 +19,9 @@ export function Navbar() {
   return (
     <header className="fixed top-0 left-0 right-0 z-40">
       {isMock && (
-        <div className="bg-[#F59E0B]/95 text-[#1c1002] text-[11px] font-bold tracking-wider uppercase py-1 px-3 flex items-center justify-center gap-2">
+        <div className="bg-[#F59E0B]/95 text-[#1c1002] text-[10px] font-bold tracking-wider uppercase py-1 px-3 flex items-center justify-center gap-2">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          MOCK RANDOMNESS — DEVELOPMENT MODE (NOT BLOCKCHAIN-VERIFIED)
+          Mock randomness · Local development · Unverified
         </div>
       )}
       <nav className="hud-panel border-x-0 border-t-0 px-3 sm:px-6 h-14 flex items-center justify-between">

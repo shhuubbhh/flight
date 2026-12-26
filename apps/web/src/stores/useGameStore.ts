@@ -11,8 +11,7 @@ import type {
 export type AppRoute =
   | "landing"
   | "play"
-  | "history"
-  | "leaderboard"
+  | "practice"
   | "verify"
   | "howto"
   | "settings";
@@ -112,7 +111,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   publicRooms: [],
   room: null,
   cameraMode: "auto",
-  graphicsPreset: (localStorage.getItem("f404_gfx") as GraphicsPreset) || "HIGH",
+  graphicsPreset: (localStorage.getItem("f404_gfx") as GraphicsPreset) || (window.innerWidth < 760 ? "LOW" : "MEDIUM"),
   seatMapViewMode: "3d",
   selectedSeat: null,
   chatOpen: false,

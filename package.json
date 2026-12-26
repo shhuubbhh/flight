@@ -13,7 +13,7 @@
     "dev:server": "npm run dev --workspace=@flight404/server",
     "build": "npm run build --workspace=@flight404/game-types && npm run build --workspace=@flight404/randomness && npm run build --workspace=@flight404/shared && npm run build --workspace=@flight404/server && npm run build --workspace=@flight404/web",
     "typecheck": "npm run typecheck --workspace=@flight404/game-types && npm run typecheck --workspace=@flight404/randomness && npm run typecheck --workspace=@flight404/shared && npm run typecheck --workspace=@flight404/server && npm run typecheck --workspace=@flight404/web",
-    "test": "npm test --workspace=@flight404/randomness && npm test --workspace=@flight404/server",
+    "test": "npm test --workspace=@flight404/randomness && npm test --workspace=@flight404/server && node --import tsx --test apps/web/tests/practice.test.ts",
     "test:fairness": "npm run test:fairness --workspace=@flight404/randomness"
   },
   "engines": {
