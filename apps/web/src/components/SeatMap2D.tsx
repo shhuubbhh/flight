@@ -70,19 +70,19 @@ export function SeatMap2D({
             const avatar = p ? getAvatar(p.avatarId) : null;
 
             let cls =
-              "bg-[#0B1629] border-slate-700/60 text-slate-500 hover:border-slate-500";
+              "bg-deep border-slate-700/60 text-slate-500 hover:border-slate-500";
             if (isWin) {
               cls = "bg-[#22C55E] border-white text-[#041409] shadow-[0_0_16px_rgba(34,197,94,0.7)]";
             } else if (revealMode) {
               cls = p
-                ? "bg-[#1A2639] border-slate-700 text-slate-400"
-                : "bg-[#070D19] border-slate-800/50 text-slate-700";
+                ? "bg-storm border-slate-700 text-slate-400"
+                : "bg-midnight border-slate-800/50 text-slate-700";
             } else if (isMine) {
-              cls = "bg-[#38BDF8] border-white text-[#04101f] font-bold shadow-[0_0_14px_rgba(56,189,248,0.6)]";
+              cls = "bg-lavender border-white text-midnight font-bold shadow-[0_0_14px_rgba(196,181,253,0.28)]";
             } else if (isSelected) {
               cls = "bg-[#F59E0B] border-white text-[#1c1002] font-bold";
             } else if (p) {
-              cls = "bg-[#1C3559] border-[#38BDF8]/40 text-white hover:border-[#F59E0B]";
+              cls = "bg-storm border-lavender/40 text-white hover:border-[#F59E0B]";
             }
 
             return (
@@ -115,10 +115,10 @@ export function SeatMap2D({
       {/* Legend (color-independent labels for accessibility) */}
       <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-center gap-3 text-[10px] text-slate-300">
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded bg-[#38BDF8]" /> Your Seat
+          <span className="w-2.5 h-2.5 rounded bg-lavender" /> Your Seat
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded bg-[#1C3559] border border-[#38BDF8]/40" /> Occupied
+          <span className="w-2.5 h-2.5 rounded bg-storm border border-lavender/40" /> Occupied
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2.5 h-2.5 rounded bg-[#F59E0B]" /> Selected

@@ -14,6 +14,7 @@ interface ResultRevealOverlayProps {
 }
 
 export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }: ResultRevealOverlayProps) {
+  const reduced = useGameStore((s) => s.accessibility.reducedMotion);
   const [format, setFormat] = useState<CardFormat>("x");
   const setRoute = useGameStore((s) => s.setRoute);
   const pushToast = useGameStore((s) => s.pushToast);
@@ -65,7 +66,7 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 24 }}
+      initial={reduced ? false : { opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       className="w-full max-w-2xl mx-auto hud-panel rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/15"
     >
@@ -79,13 +80,13 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
           <>
             <h2
               className={`font-display font-bold text-4xl sm:text-5xl tracking-wider ${
-                myResult.survived ? "text-[#22C55E]" : "text-[#EF4444]"
+                myResult.survived ? "text-lavender" : "text-crimson"
               }`}
             >
               {myResult.survived ? "YOU SURVIVED." : "FLIGHT OVER."}
             </h2>
             {myResult.tradedAwaySurvival && (
-              <div className="inline-block px-3.5 py-1.5 rounded-full bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#FCA5A5] text-xs font-semibold">
+              <div className="inline-block px-3.5 py-1.5 rounded-full bg-crimson/15 border border-crimson/40 text-[#FCA5A5] text-xs font-semibold">
                 YOUR ORIGINAL SEAT SURVIVED ({myResult.originalSeat} → {myResult.finalSeat}). You traded it
                 away!
               </div>
@@ -98,20 +99,20 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
             {!myResult.tradedAwaySurvival && !myResult.savedByExchange && (
               <p className="text-sm text-slate-300">
                 Seat <span className="font-mono font-bold text-white">{myResult.finalSeat}</span> · Odds:{" "}
-                <span className="font-mono text-[#38BDF8]">
+                <span className="font-mono text-lavender">
                   {formatProbability(room.survivorCount, room.passengers.length)}
                 </span>
               </p>
             )}
           </>
         ) : (
-          <h2 className="font-display font-bold text-3xl text-[#38BDF8]">SURVIVORS LOCATED</h2>
+          <h2 className="font-display font-bold text-3xl text-lavender">SURVIVORS LOCATED</h2>
         )}
       </div>
 
       {/* Survivors Grid */}
       <div className="mb-6">
-        <div className="text-[11px] font-mono uppercase tracking-widest text-[#22C55E] mb-2.5">
+        <div className="text-[11px] font-mono uppercase tracking-widest text-lavender mb-2.5">
           Winning Seats ({survivors.length}/{room.passengers.length})
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -120,15 +121,15 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
             return (
               <motion.div
                 key={s.playerId}
-                initial={{ opacity: 0, scale: 0.9 }}
+                initial={reduced ? false : { opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: idx * 0.25 }}
-                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#22C55E]/12 border border-[#22C55E]/40"
+                transition={{ delay: reduced ? 0 : Math.min(1.6, idx * 0.16) }}
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-primary/10 border border-lavender/30"
               >
                 <div className="flex items-center gap-2.5">
                   <span
                     className="w-8 h-8 rounded-full flex items-center justify-center text-base"
-                    style={{ backgroundColor: av.color }}
+                    style={{ backgroundColor: av.color + "50" }}
                   >
                     {av.emoji}
                   </span>
@@ -137,7 +138,7 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
                     <div className="text-[10px] text-[#86EFAC] font-mono">SURVIVOR</div>
                   </div>
                 </div>
-                <span className="font-display font-bold text-xl text-[#22C55E]">{s.finalSeat}</span>
+                <span className="font-display font-bold text-xl text-lavender">{s.finalSeat}</span>
               </motion.div>
             );
           })}
@@ -177,7 +178,7 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
                 onClick={() => setFormat(f)}
                 className={`px-2.5 py-1 rounded text-[11px] font-mono uppercase ${
                   format === f
-                    ? "bg-[#38BDF8] text-[#04101f] font-bold"
+                    ? "bg-lavender text-midnight font-bold"
                     : "bg-white/5 text-slate-300 hover:bg-white/10"
                 }`}
               >
@@ -211,7 +212,7 @@ export function ResultRevealOverlay({ room, myPlayerId, onPlayAgain, practice }:
             <button
               type="button"
               onClick={() => setRoute("verify", room.flightId)}
-              className="px-4 py-2.5 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[#38BDF8] hover:bg-[#38BDF8]/25 text-xs font-semibold flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-xl bg-lavender/15 border border-lavender/40 text-lavender hover:bg-lavender/25 text-xs font-semibold flex items-center gap-1.5"
             >
               <ShieldCheck className="w-4 h-4" /> Verify Flight
             </button>

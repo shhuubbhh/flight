@@ -83,7 +83,7 @@ export function VerifyPage() {
     <div className="min-h-screen pt-24 pb-24 px-4 max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-wider text-white">
-          VERIFY <span className="text-[#38BDF8]">FLIGHT</span>
+          VERIFY <span className="text-lavender">FLIGHT</span>
         </h1>
         <p className="text-sm text-slate-300 mt-1 max-w-2xl">
           Flight outcomes are generated using Pyth Entropy. Anyone can independently reproduce the seat assignments and winning seats.
@@ -102,7 +102,7 @@ export function VerifyPage() {
           value={flightIdInput}
           onChange={(e) => setFlightIdInput(e.target.value)}
           placeholder="Enter Flight ID (e.g. flt_...)"
-          className="flex-1 px-4 py-2.5 rounded-xl bg-[#080F1E] border border-white/15 font-mono text-sm text-white focus:outline-none focus:border-[#38BDF8]"
+          className="flex-1 px-4 py-2.5 rounded-xl bg-midnight border border-white/15 font-mono text-sm text-white focus:outline-none focus:border-lavender"
         />
         <button
           type="submit"
@@ -114,7 +114,7 @@ export function VerifyPage() {
       </form>
 
       {error && (
-        <div className="p-4 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/40 text-sm text-[#FCA5A5]">
+        <div className="p-4 rounded-xl bg-crimson/15 border border-crimson/40 text-sm text-[#FCA5A5]">
           {error}
         </div>
       )}
@@ -165,14 +165,14 @@ export function VerifyPage() {
               className={`rounded-2xl p-5 border ${
                 report.verified
                   ? "bg-[#22C55E]/10 border-[#22C55E]/45"
-                  : "bg-[#EF4444]/10 border-[#EF4444]/45"
+                  : "bg-crimson/10 border-crimson/45"
               }`}
             >
               <div className="flex items-center gap-2 mb-3">
                 {report.verified ? (
                   <CheckCircle2 className="w-5 h-5 text-[#22C55E]" />
                 ) : (
-                  <XCircle className="w-5 h-5 text-[#EF4444]" />
+                  <XCircle className="w-5 h-5 text-crimson" />
                 )}
                 <h2 className="font-display font-bold text-lg text-white">
                   {report.verified
@@ -182,8 +182,8 @@ export function VerifyPage() {
               </div>
               <div className="space-y-2 text-xs font-mono">
                 {report.checks.map((c) => (
-                  <div key={c.name} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#080F1E]/70">
-                    <span className={c.passed ? "text-[#22C55E]" : "text-[#EF4444]"}>
+                  <div key={c.name} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-midnight/70">
+                    <span className={c.passed ? "text-[#22C55E]" : "text-crimson"}>
                       {c.passed ? "✓" : "✗"} {c.name}
                     </span>
                     <span className="text-slate-400">
@@ -201,7 +201,7 @@ export function VerifyPage() {
               const req = bundle.entropyRequests[purpose];
               return (
                 <div key={purpose} className="hud-panel rounded-2xl p-4 space-y-2 text-xs">
-                  <div className="font-display font-bold text-[#38BDF8] tracking-wider">{purpose}</div>
+                  <div className="font-display font-bold text-lavender tracking-wider">{purpose}</div>
                   <div className="font-mono text-slate-300">
                     Status: <strong className="text-white">{req.status}</strong>
                   </div>
@@ -214,7 +214,7 @@ export function VerifyPage() {
                       href={`${bundle.explorerUrl}/tx/${req.requestTxHash}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[#38BDF8] hover:underline"
+                      className="inline-flex items-center gap-1 text-lavender hover:underline"
                     >
                       Explorer Tx <ExternalLink className="w-3 h-3" />
                     </a>

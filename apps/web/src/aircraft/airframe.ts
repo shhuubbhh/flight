@@ -21,7 +21,7 @@ function surface(vertices: number[], uv: number[], width: number, reverse = fals
 
 // Stations describe longitudinal position, radius and vertical displacement.
 // The upswept tail and drooped radome have independent centre lines.
-function loft(stations: number[][], segments = 48) {
+export function loft(stations: number[][], segments = 64) {
   const v: number[] = [],
     uv: number[] = [];
   for (const [z, r, y = 0] of stations) {
@@ -34,7 +34,7 @@ function loft(stations: number[][], segments = 48) {
   return surface(v, uv, segments + 1, true);
 }
 
-export const hull = loft([
+const sections = [
   [-10, 0.045, 0.65],
   [-9.75, 0.14, 0.64],
   [-9, 0.31, 0.55],
@@ -42,6 +42,9 @@ export const hull = loft([
   [-7, 0.82, 0.18],
   [-6, 0.995, 0.04],
   [-5, 1.05],
+  [-4.65, 1.05],
+  [0, 1.05],
+  [6.25, 1.05],
   [6.7, 1.05],
   [7.45, 1.02],
   [8, 0.96, -0.035],
@@ -52,7 +55,30 @@ export const hull = loft([
   [9.87, 0.268, -0.245],
   [9.97, 0.15, -0.24],
   [10, 0, -0.24],
-]);
+];
+const profile = new T.CatmullRomCurve3(sections.map(([z, r, y = 0]) => new T.Vector3(z, r, y)));
+export const hull = loft(profile.getPoints(108).map((p) => p.toArray()));
+// Wrap each oval onto the skin. The window reveals have a separate specular response.
+function windows(radius: number, inset: number) {
+  const rings: T.BufferGeometry[] = [];
+  for (const side of [-1, 1])
+    for (let i = 0; i < 29; i++) {
+      const z = -4.82 + i * 0.38;
+      const shape = new T.Shape();
+      shape.absellipse(0, 0, radius, radius * 1.38, 0, Math.PI * 2, false, 0);
+      const g = new T.ShapeGeometry(shape, 10);
+      const a = g.attributes.position;
+      for (let j = 0; j < a.count; j++) {
+        const y = 0.135 + a.getY(j);
+        a.setXYZ(j, side * (Math.sqrt(1.05 ** 2 - y * y) + inset), y, z + a.getX(j));
+      }
+      g.computeVertexNormals();
+      rings.push(g);
+    }
+  return mergeGeometries(rings);
+}
+export const reveals = windows(0.089, 0.005);
+export const panes = windows(0.073, 0.009);
 
 export const nacelle = loft(
   [
@@ -66,7 +92,7 @@ export const nacelle = loft(
     [0.9, 0.527],
     [0.57, 0.51],
   ],
-  32,
+  64,
 );
 
 // Continuous swept, cambered airfoils, including the blended tip extension.
@@ -108,15 +134,79 @@ export const fin = foil([
 ])
   .rotateZ(Math.PI / 2)
   .translate(0, 0.54, 0);
-export const blades = mergeGeometries(
-  Array.from({ length: 22 }, (_, i) =>
-    new T.BoxGeometry(0.085, 0.43, 0.028)
-      .rotateY(0.54)
-      .translate(0, 0.3, 0)
-      .rotateZ((i * Math.PI) / 11),
-  ),
-);
 
+// Project paint onto each side in fin coordinates.
+for (let i = 0; i < fin.attributes.position.count; i++) {
+  const a = fin.attributes.position;
+  fin.attributes.uv.setXY(i, (-a.getZ(i) - 4.8) / 5, (a.getY(i) - 0.54) / 3.22);
+}
+export const pylon = foil([
+  [0, 0, 2.34, 1.54, 0.19],
+  [0.46, 0, 1.92, 2.55, 0.16],
+  [0.74, 0, 1.18, 2.12, 0.09],
+])
+  .rotateZ(Math.PI / 2)
+  .translate(0, -0.92, 0);
+export const exhaust = loft([
+  [-1.86, 0],
+  [-1.62, 0.135],
+  [-1.29, 0.235],
+  [-1.24, 0.36],
+  [-1.1, 0.395],
+  [-0.88, 0.43],
+]);
+export const strut = loft(
+  [
+    [-0.94, 0.045],
+    [-0.8, 0.06],
+    [-0.78, 0.087],
+    [-0.54, 0.087],
+    [-0.52, 0.063],
+    [0.36, 0.06],
+    [0.4, 0.088],
+    [0.9, 0.088],
+  ],
+  12,
+).rotateX(-Math.PI / 2);
+export const hub = loft(
+  [
+    [-0.085, 0.12],
+    [-0.078, 0.14],
+    [0.078, 0.14],
+    [0.09, 0.12],
+    [0.074, 0.09],
+    [0.074, 0.045],
+    [0.094, 0.04],
+    [0.095, 0],
+  ],
+  24,
+);
+export const gearDoor = foil([
+  [0, 0, 0.5, 1.16, 0.053],
+  [0.1, 0, 0.46, 1.09, 0.047],
+  [0.57, 0, 0.28, 0.78, 0.031],
+  [0.62, 0, 0.22, 0.64, 0.01],
+]).rotateZ(-Math.PI / 2);
+function fanBlade() {
+  const v: number[] = [],
+    uv: number[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const r = i / 12;
+    for (let k = 0; k <= 5; k++) {
+      const u = k / 5;
+      v.push(
+        0.106 * r * r + (u - 0.5) * (0.054 + 0.091 * r),
+        0.09 + 0.425 * r,
+        0.065 * r * r + 0.07 * (u - 0.5) * (1.3 - r) + 0.018 * Math.sin(u * Math.PI),
+      );
+      uv.push(u, r);
+    }
+  }
+  return surface(v, uv, 6);
+}
+export const blades = mergeGeometries(
+  Array.from({ length: 24 }, (_, i) => fanBlade().rotateZ((i * Math.PI) / 12)),
+);
 // Curved flight deck glazing follows the changing nose section.
 export function windshield(side: number) {
   const v: number[] = [],

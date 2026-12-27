@@ -26,6 +26,7 @@ export interface AudioSettings {
 
 export interface AccessibilitySettings {
   reducedMotion: boolean;
+  reducedFlashing?: boolean;
   disableCameraShake: boolean;
   reducedCrashIntensity: boolean;
   captionsEnabled: boolean;
@@ -126,7 +127,8 @@ export const useGameStore = create<GameStoreState>((set) => ({
     reducedIntensity: false,
   }),
   accessibility: loadJson<AccessibilitySettings>("f404_a11y", {
-    reducedMotion: false,
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    reducedFlashing: false,
     disableCameraShake: false,
     reducedCrashIntensity: false,
     captionsEnabled: true,

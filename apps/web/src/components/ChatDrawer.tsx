@@ -33,7 +33,7 @@ export function ChatDrawer({ roomId, messages, open, onClose }: ChatDrawerProps)
   return (
     <aside className="fixed right-3 bottom-16 md:bottom-4 z-40 w-[calc(100vw-24px)] max-w-xs h-[420px] hud-panel rounded-2xl flex flex-col overflow-hidden shadow-2xl">
       <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider text-[#38BDF8]">
+        <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider text-lavender">
           <MessageSquare className="w-3.5 h-3.5" />
           Cabin Comms
         </div>
@@ -53,7 +53,7 @@ export function ChatDrawer({ roomId, messages, open, onClose }: ChatDrawerProps)
             key={m.id}
             className={
               m.isSystem
-                ? "text-center text-[11px] text-[#38BDF8]/90 bg-[#38BDF8]/10 border border-[#38BDF8]/20 rounded-lg px-2 py-1"
+                ? "text-center text-[11px] text-lavender/90 bg-lavender/10 border border-lavender/20 rounded-lg px-2 py-1"
                 : "bg-white/5 rounded-lg px-2.5 py-1.5 border border-white/5"
             }
           >
@@ -88,7 +88,7 @@ export function ChatDrawer({ roomId, messages, open, onClose }: ChatDrawerProps)
             key={p}
             type="button"
             onClick={() => void submit(p)}
-            className="shrink-0 px-2 py-0.5 rounded-full bg-[#38BDF8]/10 hover:bg-[#38BDF8]/20 text-[10px] text-[#38BDF8] border border-[#38BDF8]/20"
+            className="shrink-0 px-2 py-0.5 rounded-full bg-lavender/10 hover:bg-lavender/20 text-[10px] text-lavender border border-lavender/20"
           >
             {p.slice(0, 22)}…
           </button>
@@ -107,12 +107,12 @@ export function ChatDrawer({ roomId, messages, open, onClose }: ChatDrawerProps)
           onChange={(e) => setText(e.target.value)}
           placeholder="Message passengers..."
           maxLength={180}
-          className="flex-1 bg-[#080F1E] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#38BDF8]"
+          className="flex-1 bg-midnight border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-lavender"
         />
         <button
           type="submit"
           aria-label="Send message"
-          className="px-2.5 py-1.5 rounded-lg bg-[#38BDF8] text-[#04101f] hover:brightness-110 transition"
+          className="px-2.5 py-1.5 rounded-lg bg-lavender text-midnight hover:brightness-110 transition"
         >
           <Send className="w-3.5 h-3.5" />
         </button>

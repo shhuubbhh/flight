@@ -1,3 +1,5 @@
+import { useFrame } from "@react-three/fiber";
+import type { Frame } from "../scenes/timeline";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Html, RoundedBox } from "@react-three/drei";
 import type { AircraftCapacity, RoomPassenger } from "@flight404/game-types";
@@ -15,6 +17,7 @@ interface CabinInteriorProps {
   revealMode?: boolean;
   enclosed?: boolean;
   pov?: boolean;
+  reaction?: Frame;
   onSelectSeat?: (seat: string) => void;
 }
 
@@ -51,10 +54,12 @@ function Batch({
   list,
   color,
   onPick,
+  reaction,
 }: {
   geometry: T.BufferGeometry;
   list: Instance[];
   color: (item: Instance) => string;
+  reaction?: Frame;
   onPick?: (seat: string) => void;
 }) {
   const ref = useRef<T.InstancedMesh>(null);
@@ -68,6 +73,18 @@ function Batch({
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [list, color]);
+  const move = useMemo(() => new T.Matrix4(), []);
+  useFrame(() => {
+    if (!reaction || reaction.seconds < 1.8 || reaction.seconds > 2.8) return;
+    const mesh = ref.current!;
+    for (let i = 0; i < list.length; i++) {
+      const pitch = -0.26 - 0.12 * Math.sin(reaction.seconds * 7 + i);
+      move.makeRotationX(pitch);
+      move.setPosition(list[i].x, 0.65 * (1 - Math.cos(pitch)), list[i].z - 0.65 * Math.sin(pitch));
+      mesh.setMatrixAt(i, move);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
   return (
     <instancedMesh
       ref={ref}
@@ -93,11 +110,11 @@ function cabinDisplay() {
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
   const sky = ctx.createLinearGradient(0, 0, 512, 256);
-  sky.addColorStop(0, "#05142c");
-  sky.addColorStop(1, "#21507a");
+  sky.addColorStop(0, "#160d2b");
+  sky.addColorStop(1, "#542895");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = "#6bbce9";
+  ctx.strokeStyle = "#c4b5fd";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(44, 162);
@@ -149,6 +166,7 @@ export function CabinInterior({
   onSelectSeat,
   enclosed,
   pov,
+  reaction,
 }: CabinInteriorProps) {
   const rows = Math.ceil(capacity / 6),
     length = rows * 1.45 + 3.5;
@@ -162,22 +180,25 @@ export function CabinInterior({
           : label === selectedSeat
             ? "#ffac26"
             : person && person.id === myPlayerId
-              ? "#00cfff"
+              ? "#c4b5fd"
               : person
-                ? "#205297"
-                : "#29384c";
+                ? "#663fb1"
+                : "#392e4e";
       return { label, x: seatColumn(label), z: seatRow(row, rows), person, color };
     });
   }, [capacity, passengers, selectedSeat, winningSeats, revealMode, myPlayerId, rows]);
   const occupied = seats.filter((s) => s.person && !(pov && s.person.id === myPlayerId));
   return (
     <group>
+      {reaction && (
+        <pointLight color="#ff365e" position={[0, 2.42, rows * 0.625]} intensity={26} distance={8} />
+      )}
       <group position={[0, 0, -length / 2]}>
         <CabinScreens />
       </group>
       <mesh receiveShadow position={[0, -0.08, 0]}>
         <boxGeometry args={[6.55, 0.16, length]} />
-        <meshStandardMaterial color="#122039" />
+        <meshStandardMaterial color="#211632" />
       </mesh>
       <mesh position={[0, 1.5, -length / 2]}>
         <boxGeometry args={[6.6, 3, 0.17]} />
@@ -201,7 +222,7 @@ export function CabinInterior({
         <group key={side}>
           <mesh position={[side * 0.49, 0.01, 0]}>
             <boxGeometry args={[0.028, 0.025, length]} />
-            <meshBasicMaterial color="#76dbff" />
+            <meshBasicMaterial color="#b99dfc" />
           </mesh>
           <mesh position={[side * 3.24, 0.46, 0]}>
             <boxGeometry args={[0.16, 0.94, length]} />
@@ -245,7 +266,7 @@ export function CabinInterior({
               </RoundedBox>
               <mesh position={[side * 0.89, 2.68, 0]}>
                 <boxGeometry args={[0.13, 0.08, length]} />
-                <meshBasicMaterial color="#affaff" />
+                <meshBasicMaterial color={reaction ? "#ff365e" : "#e9d5ff"} />
               </mesh>
             </>
           )}
@@ -253,13 +274,19 @@ export function CabinInterior({
       ))}
       <Batch geometry={seat} list={seats} color={(s) => s.color} />
       <Batch geometry={trim} list={seats} color={() => "#afc1d6"} />
-      <Batch geometry={jacket} list={occupied} color={(s) => getAvatar(s.person!.avatarId).color} />
+      <Batch
+        geometry={jacket}
+        reaction={reaction}
+        list={occupied}
+        color={(s) => getAvatar(s.person!.avatarId).color}
+      />
       <Batch
         geometry={head}
+        reaction={reaction}
         list={occupied}
         color={(s) => ["#f1c499", "#925c42", "#ce9068"][s.person!.displayName.length % 3]}
       />
-      <Batch geometry={hair} list={occupied} color={() => "#2e2130"} />
+      <Batch geometry={hair} reaction={reaction} list={occupied} color={() => "#2e2130"} />
       {!enclosed && (
         <>
           <Batch
@@ -303,13 +330,13 @@ export function FlightDeck() {
     <group>
       <mesh position={[0, -0.33, 1.49]} rotation={[0.18, 0, 0]}>
         <boxGeometry args={[3.45, 0.89, 0.5]} />
-        <meshStandardMaterial color="#162335" />
+        <meshStandardMaterial color="#261d37" />
       </mesh>
       {[-1, 1].map((side) => (
         <group key={side}>
           <mesh position={[side * 0.78, 0.68, 1.5]} rotation={[0, 0, -side * 0.23]}>
             <boxGeometry args={[0.085, 1.8, 0.14]} />
-            <meshStandardMaterial color="#1e2b3c" />
+            <meshStandardMaterial color="#302742" />
           </mesh>
           <mesh position={[side * 0.29, -0.02, 1.18]}>
             <boxGeometry args={[0.5, 0.22, 0.05]} />
@@ -318,14 +345,14 @@ export function FlightDeck() {
           {[0, 1, 2, 3].map((i) => (
             <mesh key={i} position={[side * (0.2 + i * 0.056), 0.051, 1.145]}>
               <boxGeometry args={[0.032, 0.013, 0.01]} />
-              <meshBasicMaterial color={i < 2 ? "#44daec" : "#efbc74"} />
+              <meshBasicMaterial color={i < 2 ? "#c4b5fd" : "#efbc74"} />
             </mesh>
           ))}
         </group>
       ))}
       <mesh position={[0, 0.75, 1.58]}>
         <boxGeometry args={[0.048, 1.6, 0.12]} />
-        <meshStandardMaterial color="#192837" />
+        <meshStandardMaterial color="#241933" />
       </mesh>
     </group>
   );

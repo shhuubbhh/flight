@@ -27,21 +27,21 @@ export function generateResultCardPng(params: {
   // Background gradient
   const grad = ctx.createLinearGradient(0, 0, w, h);
   if (entry.survived) {
-    grad.addColorStop(0, "#051a14");
-    grad.addColorStop(0.5, "#081426");
-    grad.addColorStop(1, "#082f23");
+    grad.addColorStop(0, "#271342");
+    grad.addColorStop(0.5, "#160d2b");
+    grad.addColorStop(1, "#182137");
   } else {
     grad.addColorStop(0, "#1c0a0d");
-    grad.addColorStop(0.5, "#080f1e");
+    grad.addColorStop(0.5, "#090514");
     grad.addColorStop(1, "#1e1022");
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  const accent = entry.survived ? "#22C55E" : "#EF4444";
+  const accent = entry.survived ? "#22C55E" : "#FF365E";
 
   // Subtle aviation grid
-  ctx.strokeStyle = "rgba(56,189,248,0.08)";
+  ctx.strokeStyle = "rgba(196,181,253,0.08)";
   ctx.lineWidth = 1;
   for (let x = 0; x < w; x += 64) {
     ctx.beginPath();
@@ -69,7 +69,7 @@ export function generateResultCardPng(params: {
   let y = format === "story" ? 260 : format === "square" ? 150 : 120;
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#38BDF8";
+  ctx.fillStyle = "#C4B5FD";
   ctx.font = `700 ${format === "x" ? 28 : 34}px "Chakra Petch", sans-serif`;
   ctx.fillText(`FLIGHT 404  •  ${flightNumber}`, centerX, y);
 
@@ -79,7 +79,7 @@ export function generateResultCardPng(params: {
   ctx.fillText(entry.survived ? "SURVIVOR" : "FLIGHT OVER", centerX, y);
 
   y += format === "story" ? 95 : 64;
-  ctx.fillStyle = "#F8FAFC";
+  ctx.fillStyle = "#F8F7FF";
   ctx.font = `600 ${format === "x" ? 36 : 42}px "Inter", sans-serif`;
   const tagline = entry.tradedAwaySurvival
     ? `"I traded my survival away. (${entry.originalSeat} → ${entry.finalSeat})"`
@@ -114,7 +114,7 @@ export function generateResultCardPng(params: {
       ctx.fillStyle = "#94A3B8";
       ctx.font = `600 22px "Inter", sans-serif`;
       ctx.fillText(c.label, centerX, cy - 26);
-      ctx.fillStyle = "#F8FAFC";
+      ctx.fillStyle = "#F8F7FF";
       ctx.font = `700 44px "JetBrains Mono", monospace`;
       ctx.fillText(c.value, centerX, cy + 18);
     });
@@ -125,7 +125,7 @@ export function generateResultCardPng(params: {
       ctx.fillStyle = "#94A3B8";
       ctx.font = `600 18px "Inter", sans-serif`;
       ctx.fillText(c.label, cx, statsY + 58);
-      ctx.fillStyle = "#F8FAFC";
+      ctx.fillStyle = "#F8F7FF";
       ctx.font = `700 ${format === "x" ? 30 : 28}px "JetBrains Mono", monospace`;
       ctx.fillText(c.value, cx, statsY + 112);
     });

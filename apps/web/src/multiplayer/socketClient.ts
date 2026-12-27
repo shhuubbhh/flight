@@ -93,7 +93,9 @@ class SocketClient {
     });
 
     socket.on("flight:mayday", () => {
-      useGameStore.getState().pushToast("MAYDAY! MAYDAY! Brace for emergency descent!", "error");
+      // The active flight has its own timed announcement, HUD and captions.
+      const s = useGameStore.getState();
+      if (s.route !== "play") s.pushToast("MAYDAY! MAYDAY! Brace for emergency descent!", "error");
     });
 
     socket.on("error:event", (payload: { message?: string }) => {

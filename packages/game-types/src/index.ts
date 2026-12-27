@@ -68,7 +68,13 @@ export type CameraMode =
   | "firstPerson"
   | "cabin"
   | "cockpit"
-  | "wing";
+  | "wing"
+  | "front"
+  | "side"
+  | "low"
+  | "engine"
+  | "wide"
+  | "distant";
 
 export type GraphicsPreset = "LOW" | "MEDIUM" | "HIGH";
 

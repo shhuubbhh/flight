@@ -5,12 +5,12 @@ The passenger aircraft is an original, runtime-generated Three.js model. Its sou
 
 - `apps/web/src/aircraft/airframe.ts` contains the lofted hull, glazing, cambered airfoils, turbofan nacelles and rotor geometry. The aircraft points along positive Z, with Y up. One unit represents roughly two metres.
 - `AircraftExterior.tsx` combines the shared geometry, moving landing gear, fan rotors, lights and paint. `aircraftTextures.ts` generates the livery, panel detail, terminal tiles and signage in canvas textures.
-- `AirportLounge3D.tsx` and `PassengerCharacter.tsx` build the glass gate lounge and animated passengers. The lounge, passenger and texture sources were already in the workspace before this overhaul.
+- `AirportLounge3D.tsx`, `TerminalDetails.tsx` and `PassengerCharacter.tsx` build the glass gate lounge and animated passengers. The passenger meshes, name atlas, signage and the Flight 404 tail emblem are generated locally.
 - `CabinInterior.tsx` uses instanced upholstery, trim, passengers and pick targets. The cutaway and enclosed cabin use the same row coordinates, with forward along negative Z. The cabin is a separate set scaled for gameplay.
-- `apps/web/src/scenes/Environments.tsx` and `Effects.tsx` provide the airport, sky, sea, crash terrain, smoke and impact particles.
+- The original shaders and effects in `apps/web/src/scenes/` include `Atmosphere.tsx`, `Ocean.tsx`, `Storm.tsx`, `Optics.tsx`, `Environments.tsx` and `Effects.tsx`. They use procedural noise and generated geometry. No stock weather, water, lighting or particle assets were added.
 
 ## Audio
-All audio cues are **original procedurally synthesized WAV buffers and Web Audio tones** generated at runtime in `apps/web/src/audio/SoundEngine.ts` (MIT License) with optional browser `speechSynthesis` for fictional captain announcements and captions.
+The original effects and ambience in `apps/web/src/audio/SoundEngine.ts` use Web Audio oscillators, filtered noise buffers, envelopes and stereo panning at runtime (MIT). The browser provides optional `speechSynthesis` for boarding and captain lines. Voices remain platform managed. No voice models, recordings, samples or music are bundled.
 
 ## Fonts & Icons
 - **Fonts**: Chakra Petch, Inter, JetBrains Mono (Google Fonts, SIL Open Font License).

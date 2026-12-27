@@ -27,7 +27,7 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#040914]/75 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-midnight/75 backdrop-blur-sm"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -39,12 +39,12 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
             animate={{ y: 0, rotateX: 0, opacity: 1, scale: 1 }}
             exit={{ y: 60, opacity: 0, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 210, damping: 22 }}
-            className="w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl border border-[#38BDF8]/40 bg-[#F8FAFC] text-[#080F1E]"
+            className="w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl border border-lavender/40 bg-pearl text-midnight"
           >
             {/* Header Strip */}
-            <div className="bg-gradient-to-r from-[#080F1E] to-[#14243D] text-white px-6 py-4 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-midnight to-deep text-white px-6 py-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <Plane className="w-5 h-5 text-[#38BDF8] -rotate-45" />
+                <Plane className="w-5 h-5 text-lavender -rotate-45" />
                 <div>
                   <div className="font-display font-bold tracking-[0.14em] text-sm">
                     FLIGHT 404 • BOARDING PASS
@@ -75,7 +75,7 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
                     {avatar.emoji}
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
+                    <div className="text-[10px] uppercase tracking-widest text-slate-600 font-semibold">
                       Passenger
                     </div>
                     <div className="text-lg font-bold leading-tight">{passenger.displayName}</div>
@@ -84,19 +84,19 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
 
                 <div className="grid grid-cols-3 gap-4 border-y border-dashed border-slate-300 py-3">
                   <div>
-                    <div className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
+                    <div className="text-[10px] uppercase tracking-widest text-slate-600 font-semibold">
                       Seat
                     </div>
-                    <div className="text-3xl font-display font-bold text-[#0284C7]">{seat}</div>
+                    <div className="text-3xl font-display font-bold text-violet-700">{seat}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
+                    <div className="text-[10px] uppercase tracking-widest text-slate-600 font-semibold">
                       Gate
                     </div>
-                    <div className="text-2xl font-mono font-bold text-[#0F172A]">{room.gate}</div>
+                    <div className="text-2xl font-mono font-bold text-midnight">{room.gate}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
+                    <div className="text-[10px] uppercase tracking-widest text-slate-600 font-semibold">
                       Survivors
                     </div>
                     <div className="text-2xl font-mono font-bold text-[#16A34A]">
@@ -117,7 +117,7 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
                       Pyth Entropy Verified
                     </span>
                   )}
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-slate-600">
                     Seq #{room.entropyRequests.SEAT_ASSIGNMENT.sequenceNumber}
                   </span>
                 </div>
@@ -125,22 +125,28 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
 
               <div className="flex flex-col items-center gap-2 sm:border-l sm:border-dashed sm:border-slate-300 sm:pl-6">
                 <div className="p-2 bg-white rounded-xl border border-slate-200 shadow-sm">
-                  <QRCodeSVG value={qrPayload} size={104} level="M" fgColor="#080F1E" />
+                  <QRCodeSVG value={qrPayload} size={104} level="M" fgColor="#090514" />
                 </div>
-                <span className="text-[10px] font-mono text-slate-500 uppercase">
-                  Ref: {room.roomCode}
-                </span>
+                <span className="text-[10px] font-mono text-slate-600 uppercase">Ref: {room.roomCode}</span>
               </div>
             </div>
 
             <div className="bg-slate-100 px-6 py-3 flex items-center justify-between text-xs text-slate-600">
-              <span>{passenger.originalSeat && passenger.currentSeat !== passenger.originalSeat ? `Original seat: ${passenger.originalSeat}` : "Seat exchange opens shortly"}</span>
+              <span>
+                {passenger.originalSeat && passenger.currentSeat !== passenger.originalSeat
+                  ? `Original seat: ${passenger.originalSeat}`
+                  : room.phase === "SEAT_ASSIGNMENT"
+                    ? "Seat exchange opens shortly"
+                    : room.phase === "SEAT_EXCHANGE"
+                      ? "Seat exchange is open"
+                      : "Flight 404"}
+              </span>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-1.5 rounded-lg bg-[#080F1E] text-white font-semibold hover:bg-[#14243D] transition"
+                className="px-4 py-1.5 rounded-lg bg-midnight text-white font-semibold hover:bg-deep transition"
               >
-                Enter Cabin
+                {room.phase === "SEAT_ASSIGNMENT" || room.phase === "SEAT_EXCHANGE" ? "Enter Cabin" : "Close"}
               </button>
             </div>
           </motion.div>

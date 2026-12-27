@@ -1,54 +1,31 @@
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as T from "three";
 import { getSoftCloudTexture } from "../aircraft/aircraftTextures";
 
-export function Plume({
-  impact = false,
-  water = false,
-  start,
-  still = false,
-}: {
-  impact?: boolean;
-  water?: boolean;
-  start: number;
-  still?: boolean;
-}) {
-  const ref = useRef<T.Points>(null);
-  const count = impact ? 260 : 60;
-  const pos = useMemo(() => new Float32Array(count * 3), [count]);
+import type { Frame } from "./timeline";
+export function Dust({ frame }: { frame: Frame }) {
+  const ref = useRef<T.Group>(null);
   useFrame(() => {
-    if (!ref.current) return;
-    const elapsed = (Date.now() - start) / 1000;
-    ref.current.visible = elapsed >= 0;
-    if (elapsed < 0) return;
-    const t = still ? 0.8 : elapsed;
-    const mat = ref.current.material as T.PointsMaterial;
-    mat.opacity = impact ? Math.max(0, 0.86 - t * 0.33) : 0.46;
-    for (let i = 0; i < count; i++) {
-      const age = impact ? Math.min(t, 2.65) : (t + i * 0.137) % 1.8;
-      const r = age * (impact ? 2 + (i % 13) * 0.39 : 1);
-      pos[i * 3] = Math.cos(i * 2.4) * r;
-      pos[i * 3 + 1] = impact
-        ? Math.max(0.2, (4 + (i % 11)) * age - 4.9 * age * age)
-        : age * (1.5 + Math.sin(i * 92));
-      pos[i * 3 + 2] = impact ? Math.sin(i * 2.4) * r : -age * 14;
+    const t = frame.impact;
+    ref.current!.visible = !frame.gentle && t >= 0 && t < 3;
+    if (!ref.current!.visible) return;
+    for (let i = 0; i < ref.current!.children.length; i++) {
+      const child = ref.current!.children[i] as T.Sprite;
+      const r = (3 + (i % 7)) * t;
+      child.position.set(Math.cos(i * 4.1) * r, t * (1.2 + (i % 4)), Math.sin(i * 4.1) * r);
+      child.scale.setScalar(2 + t * 4);
+      child.material.opacity = 0.52 * (1 - t / 3);
     }
-    ref.current.geometry.attributes.position.needsUpdate = true;
   });
   return (
-    <points ref={ref} frustumCulled={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[pos, 3]} />
-      </bufferGeometry>
-      <pointsMaterial
-        transparent
-        map={getSoftCloudTexture()}
-        size={impact ? 3.7 : 3}
-        depthWrite={false}
-        color={water ? "#cbefff" : impact ? "#ffab54" : "#292738"}
-      />
-    </points>
+    <group ref={ref}>
+      {Array.from({ length: 36 }, (_, i) => (
+        <sprite key={i}>
+          <spriteMaterial color="#d6b59c" map={getSoftCloudTexture()} transparent depthWrite={false} />
+        </sprite>
+      ))}
+    </group>
   );
 }
 // Camera-space inner glazing and recessed rim for the passenger window.

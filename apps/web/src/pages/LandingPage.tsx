@@ -32,7 +32,7 @@ export function LandingPage() {
           graphicsPreset={graphicsPreset}
           crashEnvironment="ocean"
           timeOfDay="dusk"
-          disableShake={accessibility.disableCameraShake}
+          reducedFlashing={accessibility.reducedFlashing} disableShake={accessibility.disableCameraShake}
           reducedMotion={accessibility.reducedMotion}
           reducedCrashIntensity={accessibility.reducedCrashIntensity}
           onWebglError={() => setWebglSupported(false)}
@@ -46,8 +46,8 @@ export function LandingPage() {
         transition={{ duration: accessibility.reducedMotion ? 0 : 0.6 }}
         className="flight-intro"
       >
-        <div className="flex items-center gap-3 text-xs uppercase font-mono tracking-[.2em] text-amber-200">
-          <span className="w-9 h-px bg-amber-200" /> Survival in the sky
+        <div className="flex items-center gap-3 text-xs uppercase font-mono tracking-[.2em] text-lavender">
+          <span className="w-9 h-px bg-lavender" /> Survival in the sky
         </div>
         <h1>
           FLIGHT <span>404</span>
@@ -72,7 +72,7 @@ export function LandingPage() {
           </button>
         </div>
         <div className="mt-5 flex gap-2 items-center text-[11px] text-slate-300">
-          <ShieldCheck size={15} className="text-sky-300" /> Pyth Entropy for verified flights · Practice runs
+          <ShieldCheck size={15} className="text-violet-300" /> Pyth Entropy for verified flights · Practice runs
           locally
         </div>
       </motion.section>

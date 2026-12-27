@@ -31,13 +31,20 @@ import { BoardingPassModal } from "../components/BoardingPassModal";
 import { ChatDrawer } from "../components/ChatDrawer";
 import { ResultRevealOverlay } from "../components/ResultRevealOverlay";
 import { SeatMap2D } from "../components/SeatMap2D";
+import { callout } from "../scenes/timeline";
 import { FlightScene3D } from "../scenes/FlightScene3D";
 import { socketClient } from "../multiplayer/socketClient";
 import { soundEngine } from "../audio/SoundEngine";
 import { useGameStore } from "../stores/useGameStore";
 
-const CAMERA_MODES: Array<{ id: CameraMode; label: string }> = [
+export const CAMERA_MODES: Array<{ id: CameraMode; label: string }> = [
   { id: "auto", label: "Auto" },
+  { id: "wide", label: "Wide" },
+  { id: "front", label: "Nose" },
+  { id: "side", label: "Profile" },
+  { id: "low", label: "Low" },
+  { id: "engine", label: "Fan" },
+  { id: "distant", label: "Distant" },
   { id: "chase", label: "Chase" },
   { id: "window", label: "Window" },
   { id: "firstPerson", label: "Seat FPV" },
@@ -124,13 +131,37 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
     setBoardingPassOpen(false);
   }, [practice, room?.phase]);
 
+  // A pass opened automatically during assignment must not obscure timed shots.
+  useEffect(() => {
+    if (
+      room?.phase === "SEATS_LOCKED" ||
+      room?.phase === "TAKEOFF" ||
+      room?.phase === "MAYDAY" ||
+      room?.phase === "RESULTS"
+    ) {
+      setBoardingPassOpen(false);
+    }
+  }, [room?.phase, setBoardingPassOpen]);
+
   const myPlayer = room?.passengers.find((p) => p.id === playerId);
   const isHost = Boolean(room && room.hostId === playerId);
   const incomingRequests = room?.pendingExchanges.filter((ex) => ex.receiverId === playerId) ?? [];
 
   useEffect(() => {
-    soundEngine.syncWithPhase(room?.phase ?? null, myPlayer?.survived ?? null);
-  }, [room?.phase, myPlayer?.survived]);
+    soundEngine.syncWithPhase(
+      room?.phase ?? null,
+      myPlayer?.survived ?? null,
+      (room?.phaseStartedAt ?? Date.now()) - (practice ? 0 : clockOffsetMs),
+      room?.cosmetics.crashEnvironment,
+    );
+  }, [
+    room?.phase,
+    room?.phaseStartedAt,
+    room?.cosmetics.crashEnvironment,
+    practice,
+    clockOffsetMs,
+    myPlayer?.survived,
+  ]);
 
   const ensureAuth = async () => {
     soundEngine.unlock();
@@ -246,7 +277,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
       <div className="relative min-h-screen pt-24 pb-24 px-4 max-w-6xl mx-auto">
         <div className="mb-6">
           <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-wider text-white">
-            DEPARTURE <span className="text-[#38BDF8]">TERMINAL</span>
+            DEPARTURE <span className="text-lavender">TERMINAL</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             Enter your passenger name, choose an avatar, and board a public or private flight. No wallet
@@ -266,7 +297,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="e.g. Maverick"
                 maxLength={20}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#080F1E] border border-white/15 text-sm text-white focus:outline-none focus:border-[#38BDF8]"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-midnight border border-white/15 text-sm text-white focus:outline-none focus:border-lavender"
               />
             </div>
 
@@ -283,7 +314,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                     title={av.label}
                     className={`h-11 rounded-xl flex items-center justify-center text-lg border transition ${
                       avatarId === av.id
-                        ? "border-[#38BDF8] scale-105 shadow-[0_0_12px_rgba(56,189,248,0.5)]"
+                        ? "border-lavender scale-105 shadow-[0_0_12px_rgba(196,181,253,0.23)]"
                         : "border-white/10 opacity-75 hover:opacity-100"
                     }`}
                     style={{ backgroundColor: `${av.color}33` }}
@@ -304,13 +335,13 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                   onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
                   placeholder="ABC123"
                   maxLength={10}
-                  className="flex-1 px-3 py-2 rounded-xl bg-[#080F1E] border border-white/15 font-mono text-sm uppercase text-white focus:outline-none focus:border-[#38BDF8]"
+                  className="flex-1 px-3 py-2 rounded-xl bg-midnight border border-white/15 font-mono text-sm uppercase text-white focus:outline-none focus:border-lavender"
                 />
                 <button
                   type="button"
                   disabled={busy || !roomCodeInput.trim()}
                   onClick={() => void handleJoin(roomCodeInput.trim())}
-                  className="px-4 py-2 rounded-xl bg-[#38BDF8]/20 border border-[#38BDF8]/40 text-[#38BDF8] font-semibold text-xs hover:bg-[#38BDF8]/30 disabled:opacity-40"
+                  className="px-4 py-2 rounded-xl bg-lavender/20 border border-lavender/40 text-lavender font-semibold text-xs hover:bg-lavender/30 disabled:opacity-40"
                 >
                   Join
                 </button>
@@ -327,13 +358,13 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                 setRoute("practice");
               }}
             >
-              <Bot className="text-sky-400" /> Solo practice{" "}
+              <Bot className="text-violet-400" /> Solo practice{" "}
               <span className="text-xs text-slate-300">11 simulated passengers</span>
             </button>
             {/* Create Flight Panel */}
             <div className="hud-panel rounded-2xl p-5">
               <h2 className="font-display font-bold text-lg text-white mb-4 flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#38BDF8]" /> Create a Flight
+                <Plus className="w-4 h-4 text-lavender" /> Create a Flight
               </h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <input
@@ -341,12 +372,12 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                   onChange={(e) => setCreateName(e.target.value)}
                   placeholder="Room name (optional)"
                   maxLength={40}
-                  className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#080F1E] border border-white/15 text-xs text-white focus:outline-none focus:border-[#38BDF8]"
+                  className="sm:col-span-2 px-3 py-2 rounded-xl bg-midnight border border-white/15 text-xs text-white focus:outline-none focus:border-lavender"
                 />
                 <select
                   value={createCapacity}
                   onChange={(e) => setCreateCapacity(Number(e.target.value) as AircraftCapacity)}
-                  className="px-3 py-2 rounded-xl bg-[#080F1E] border border-white/15 text-xs text-white"
+                  className="px-3 py-2 rounded-xl bg-midnight border border-white/15 text-xs text-white"
                 >
                   {SUPPORTED_CAPACITIES.map((c) => (
                     <option key={c} value={c}>
@@ -357,7 +388,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                 <select
                   value={createSurvivors}
                   onChange={(e) => setCreateSurvivors(Number(e.target.value))}
-                  className="px-3 py-2 rounded-xl bg-[#080F1E] border border-white/15 text-xs text-white"
+                  className="px-3 py-2 rounded-xl bg-midnight border border-white/15 text-xs text-white"
                 >
                   {[1, 2, 3, 4, 5].map((n) => (
                     <option key={n} value={n}>
@@ -372,7 +403,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                     type="checkbox"
                     checked={createPrivate}
                     onChange={(e) => setCreatePrivate(e.target.checked)}
-                    className="accent-[#38BDF8]"
+                    className="accent-lavender"
                   />
                   Private Flight (invite link / room code only)
                 </label>
@@ -406,7 +437,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-display font-bold text-[#38BDF8]">{r.flightNumber}</span>
+                          <span className="font-display font-bold text-lavender">{r.flightNumber}</span>
                           <span className="text-sm font-semibold text-white">{r.roomName}</span>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/10 text-slate-200">
                             {r.phase}
@@ -488,7 +519,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
   const topOffsetClass = serverConfig?.randomnessMode === "MOCK" ? "top-24" : "top-16";
 
   return (
-    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#080F1E]">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-midnight">
       {/* Live 3D Scene (or 2D Fallback) */}
       {webglSupported && !(room.phase === "SEAT_EXCHANGE" && seatMapViewMode === "2d") && !skipCinematic ? (
         <div className="absolute inset-0 isolate">
@@ -506,6 +537,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
             graphicsPreset={graphicsPreset}
             crashEnvironment={room.cosmetics.crashEnvironment}
             timeOfDay={room.cosmetics.timeOfDay}
+            reducedFlashing={accessibility.reducedFlashing}
             disableShake={accessibility.disableCameraShake}
             reducedMotion={accessibility.reducedMotion}
             reducedCrashIntensity={accessibility.reducedCrashIntensity}
@@ -514,10 +546,10 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           />
         </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center pt-20 pb-20 px-4 bg-gradient-to-b from-[#080F1E] to-[#14243D]">
+        <div className="absolute inset-0 flex items-center justify-center pt-20 pb-20 px-4 bg-gradient-to-b from-midnight to-deep">
           {sceneMode !== "cabin" && sceneMode !== "results" && (
             <div className="text-center">
-              <Plane className="w-14 h-14 mx-auto text-sky-400 mb-4" />
+              <Plane className="w-14 h-14 mx-auto text-violet-400 mb-4" />
               <p className="font-display text-xl">{room.flightStatusLabel}</p>
               {skipCinematic && <p className="text-sm text-slate-400">Cinematic skipped</p>}
             </div>
@@ -537,9 +569,12 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
       )}
 
       {/* Mayday Emergency Vignette */}
-      {room.phase === "MAYDAY" && !accessibility.reducedMotion && !accessibility.reducedCrashIntensity && (
-        <div className="absolute inset-0 pointer-events-none emergency-vignette z-10" />
-      )}
+      {room.phase === "MAYDAY" &&
+        !accessibility.reducedFlashing &&
+        !accessibility.reducedMotion &&
+        !accessibility.reducedCrashIntensity && (
+          <div className="absolute inset-0 pointer-events-none emergency-vignette z-10" />
+        )}
 
       {/* Minimal Top HUD Strip */}
       <div
@@ -547,12 +582,12 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
       >
         <div className="hud-panel rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2 pointer-events-auto text-xs">
           <div>
-            <span className="font-display font-bold text-[#38BDF8] text-sm mr-2">{room.flightNumber}</span>
+            <span className="font-display font-bold text-lavender text-sm mr-2">{room.flightNumber}</span>
             <span className="font-mono text-slate-300">{room.flightStatusLabel}</span>
           </div>
           <span className="w-px h-4 bg-white/15" />
           <span className="font-mono text-slate-200 flex items-center gap-1">
-            <Users className="w-3.5 h-3.5 text-[#38BDF8]" />
+            <Users className="w-3.5 h-3.5 text-lavender" />
             {room.passengers.length}/{room.capacity}
           </span>
           <span className="font-mono text-[#22C55E]">{room.survivorCount} survive</span>
@@ -565,7 +600,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           {elapsedFlightSec !== null && (
             <>
               <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono text-[#38BDF8]">{formatElapsedSeconds(elapsedFlightSec)}</span>
+              <span className="font-mono text-lavender">{formatElapsedSeconds(elapsedFlightSec)}</span>
             </>
           )}
           {remainingExchangeSec !== null && (
@@ -584,7 +619,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
               className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
               title="View boarding pass"
             >
-              <Ticket className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <Ticket className="w-3.5 h-3.5 text-lavender" />
             </button>
           )}
           {room.phase === "SEAT_EXCHANGE" && (
@@ -614,9 +649,9 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
             aria-label="Toggle mute"
           >
             {audio.muted ? (
-              <VolumeX className="w-3.5 h-3.5 text-[#EF4444]" />
+              <VolumeX className="w-3.5 h-3.5 text-crimson" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <Volume2 className="w-3.5 h-3.5 text-lavender" />
             )}
           </button>
           {!practice && (
@@ -626,13 +661,13 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
               onClick={() => setChatOpen(!chatOpen)}
               className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <MessageSquare className="w-3.5 h-3.5 text-lavender" />
             </button>
           )}
           <button
             type="button"
             onClick={leave}
-            className="hud-panel rounded-lg p-2 hover:bg-[#EF4444]/20 text-slate-300 hover:text-[#EF4444]"
+            className="hud-panel rounded-lg p-2 hover:bg-crimson/20 text-slate-300 hover:text-crimson"
             aria-label="Leave flight"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -642,16 +677,30 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
 
       {/* Phase-specific Overlays */}
       {room.phase === "LOBBY" && (
-        <div className="fixed inset-x-3 bottom-16 md:bottom-5 z-20 max-w-2xl mx-auto hud-panel rounded-2xl p-3 space-y-2 max-h-[39dvh] overflow-auto">
+        <div className="fixed inset-x-3 bottom-16 md:bottom-5 z-20 max-w-2xl mx-auto hud-panel rounded-2xl p-3 space-y-1 max-h-[39dvh] overflow-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-mono text-[#38BDF8] uppercase">
+              <div className="text-[11px] font-mono text-lavender uppercase">
                 Gate {room.gate} ·{" "}
                 {practice ? (
                   "Simulated passengers · Unverified"
                 ) : (
                   <>
                     Room Code <strong className="text-white">{room.roomCode}</strong>
+                    <button
+                      type="button"
+                      className="text-pearl ml-3 underline underline-offset-4"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(room.roomCode);
+                          pushToast("Invite code copied", "success");
+                        } catch {
+                          pushToast("Share room code " + room.roomCode, "info");
+                        }
+                      }}
+                    >
+                      Copy invite code
+                    </button>
                   </>
                 )}
               </div>
@@ -683,7 +732,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           </div>
 
           {isHost && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
               <div className="flex flex-wrap items-center gap-2">
                 {!practice && serverConfig?.allowDevBots && (
                   <button
@@ -713,8 +762,8 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
         room.phase === "FLIGHT_RANDOMNESS_PENDING" ||
         room.phase === "WINNER_RANDOMNESS_PENDING") && (
         <div className="fixed inset-x-0 bottom-20 z-20 flex justify-center px-4 pointer-events-none">
-          <div className="hud-panel rounded-2xl px-6 py-4 text-center space-y-1.5 border border-[#38BDF8]/40">
-            <div className="font-display font-bold text-lg text-[#38BDF8] animate-pulse">
+          <div className="hud-panel rounded-2xl px-6 py-4 text-center space-y-1.5 border border-lavender/40">
+            <div className="font-display font-bold text-lg text-lavender animate-pulse">
               {room.phase === "WINNER_RANDOMNESS_PENDING"
                 ? "Locating survivors..."
                 : "Requesting Verifiable Randomness..."}
@@ -784,38 +833,42 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           )}
 
           {/* Selected Seat Action Card */}
-          {!incomingRequests.length && myPlayer && selectedSeat && selectedOccupant && selectedOccupant.id !== playerId && (
-            <div className="fixed inset-x-0 bottom-20 md:bottom-6 z-30 flex justify-center px-4 pointer-events-none">
-              <div className="hud-panel rounded-2xl px-5 py-3.5 flex items-center gap-4 pointer-events-auto border border-[#38BDF8]/50">
-                <div>
-                  <div className="text-xs text-slate-400">Seat {selectedSeat}</div>
-                  <div className="font-bold text-sm text-white">{selectedOccupant.displayName}</div>
+          {!incomingRequests.length &&
+            myPlayer &&
+            selectedSeat &&
+            selectedOccupant &&
+            selectedOccupant.id !== playerId && (
+              <div className="fixed inset-x-0 bottom-20 md:bottom-6 z-30 flex justify-center px-4 pointer-events-none">
+                <div className="hud-panel rounded-2xl px-5 py-3.5 flex items-center gap-4 pointer-events-auto border border-lavender/50">
+                  <div>
+                    <div className="text-xs text-slate-400">Seat {selectedSeat}</div>
+                    <div className="font-bold text-sm text-white">{selectedOccupant.displayName}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleRequestSwap(selectedSeat)}
+                    className="px-4 py-2 rounded-xl hud-btn-primary text-xs flex items-center gap-1.5"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" /> {practice ? "Swap seats" : "Request Exchange"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSeat(null)}
+                    className="p-1.5 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleRequestSwap(selectedSeat)}
-                  className="px-4 py-2 rounded-xl hud-btn-primary text-xs flex items-center gap-1.5"
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5" /> {practice ? "Swap seats" : "Request Exchange"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSeat(null)}
-                  className="p-1.5 text-slate-400 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
-            </div>
-          )}
+            )}
         </>
       )}
 
-      {/* In-Flight 7 Camera Selector Bar */}
+      {/* In-Flight Camera Selector Bar */}
       {room.phase === "IN_FLIGHT" && webglSupported && (
         <div className="fixed inset-x-0 bottom-16 md:bottom-5 z-20 flex justify-center px-3 pointer-events-none">
           <div className="hud-panel rounded-full px-2 py-1.5 flex items-center gap-1 overflow-x-auto max-w-full pointer-events-auto">
-            <Camera className="w-3.5 h-3.5 text-[#38BDF8] mx-1.5 shrink-0" />
+            <Camera className="w-3.5 h-3.5 text-lavender mx-1.5 shrink-0" />
             {CAMERA_MODES.map((c) => (
               <button
                 key={c.id}
@@ -823,7 +876,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                 onClick={() => setCameraMode(c.id)}
                 className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
                   cameraMode === c.id
-                    ? "bg-[#38BDF8] text-[#04101f] font-bold"
+                    ? "bg-lavender text-midnight font-bold"
                     : "text-slate-300 hover:bg-white/10"
                 }`}
               >
@@ -834,15 +887,15 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
         </div>
       )}
 
-      {/* Mayday Overlay */}
-      {room.phase === "MAYDAY" && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center pointer-events-none px-4">
-          <div className="text-center space-y-2">
-            <div className="font-display font-bold text-5xl sm:text-7xl tracking-[0.16em] text-[#EF4444] drop-shadow-[0_0_24px_rgba(239,68,68,0.85)] animate-pulse">
-              MAYDAY! MAYDAY!
-            </div>
-            <div className="text-sm font-mono uppercase tracking-[0.28em] text-amber-300">
-              Brace for Emergency Descent
+      {room.phase === "MAYDAY" && now - room.phaseStartedAt >= callout * 1000 && (
+        <div
+          role="alert"
+          className="fixed inset-x-0 bottom-[14%] z-20 flex justify-center pointer-events-none"
+        >
+          <div className="hud-panel border-crimson/60 rounded-xl px-6 py-2 text-center">
+            <div className="font-display text-crimson font-bold tracking-[.35em] text-xl">MAYDAY</div>
+            <div className="text-[10px] font-mono uppercase tracking-[.18em] text-pearl">
+              Emergency descent
             </div>
           </div>
         </div>
@@ -850,16 +903,16 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
 
       {/* Results & Completed Overlay */}
       {(room.phase === "RESULTS" || room.phase === "COMPLETED") && (
-        <div className="fixed inset-x-0 top-20 bottom-14 md:bottom-0 z-30 flex items-start justify-center p-4 overflow-y-auto bg-[#040914]/65 backdrop-blur-[2px]">
+        <div className="fixed inset-x-0 top-20 bottom-14 md:bottom-0 z-30 flex items-start justify-center p-4 overflow-y-auto bg-midnight/65 backdrop-blur-[2px]">
           <ResultRevealOverlay room={room} myPlayerId={playerId} practice={practice} onPlayAgain={leave} />
         </div>
       )}
 
       {/* Cancelled Overlay */}
       {room.phase === "CANCELLED" && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#040914]/75">
-          <div className="hud-panel rounded-2xl p-6 max-w-md text-center space-y-4 border border-[#EF4444]/40">
-            <h2 className="font-display font-bold text-2xl text-[#EF4444]">FLIGHT CANCELLED</h2>
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-midnight/75">
+          <div className="hud-panel rounded-2xl p-6 max-w-md text-center space-y-4 border border-crimson/40">
+            <h2 className="font-display font-bold text-2xl text-crimson">FLIGHT CANCELLED</h2>
             <p className="text-sm text-slate-300">
               {room.cancelReason ?? "Entropy request did not complete."}
             </p>
@@ -872,8 +925,10 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
 
       {/* Accessibility Captions */}
       {accessibility.captionsEnabled && captionText && (
-        <div className="fixed bottom-28 md:bottom-20 inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
-          <div className="bg-[#080F1E]/90 border border-white/15 px-4 py-1.5 rounded-lg text-xs text-slate-100 max-w-lg text-center">
+        <div
+          className={`fixed ${room.phase === "LOBBY" ? "bottom-[40dvh] md:bottom-48" : "bottom-[4.8rem] md:bottom-9"} inset-x-0 z-30 flex justify-center px-4 pointer-events-none`}
+        >
+          <div className="bg-midnight/90 border border-white/15 px-4 py-1.5 rounded-lg text-xs text-slate-100 max-w-lg text-center">
             {captionText}
           </div>
         </div>

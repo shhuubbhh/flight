@@ -35,7 +35,7 @@ export function App() {
   }, [setRoute, setServerConfig]);
 
   return (
-    <div className="min-h-screen bg-[#080F1E] text-[#F8FAFC] relative">
+    <div className="min-h-screen bg-midnight text-pearl relative">
       <Navbar />
 
       <main>
@@ -62,10 +62,10 @@ export function App() {
                 t.tone === "success"
                   ? "bg-[#052E16]/90 border-[#22C55E]/50 text-[#86EFAC]"
                   : t.tone === "error"
-                    ? "bg-[#450A0A]/90 border-[#EF4444]/50 text-[#FCA5A5]"
+                    ? "bg-[#450A0A]/90 border-crimson/50 text-[#FCA5A5]"
                     : t.tone === "warning"
                       ? "bg-[#451A03]/90 border-[#F59E0B]/50 text-[#FCD34D]"
-                      : "bg-[#0E1A30]/92 border-[#38BDF8]/40 text-slate-100"
+                      : "bg-deep/92 border-lavender/40 text-slate-100"
               }`}
             >
               {t.message}

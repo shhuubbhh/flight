@@ -30,11 +30,11 @@ export function Navbar() {
           onClick={() => setRoute("landing")}
           className="flex items-center gap-2.5 group focus:outline-none"
         >
-          <span className="w-8 h-8 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/40 flex items-center justify-center text-[#38BDF8] group-hover:bg-[#38BDF8]/25 transition">
+          <span className="w-8 h-8 rounded-lg bg-lavender/15 border border-lavender/40 flex items-center justify-center text-lavender group-hover:bg-lavender/25 transition">
             <Plane className="w-4 h-4 -rotate-45" />
           </span>
           <span className="font-display font-bold tracking-[0.14em] text-base sm:text-lg text-white">
-            FLIGHT <span className="text-[#38BDF8]">404</span>
+            FLIGHT <span className="text-lavender">404</span>
           </span>
         </button>
 
@@ -48,7 +48,7 @@ export function Navbar() {
                 onClick={() => setRoute(id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                   active
-                    ? "bg-[#38BDF8]/20 text-[#38BDF8] border border-[#38BDF8]/40"
+                    ? "bg-lavender/20 text-lavender border border-lavender/40"
                     : "text-slate-300 hover:text-white hover:bg-white/5 border border-transparent"
                 }`}
               >
@@ -82,7 +82,7 @@ export function Navbar() {
               type="button"
               onClick={() => setRoute(id)}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded text-[10px] ${
-                active ? "text-[#38BDF8]" : "text-slate-400"
+                active ? "text-lavender" : "text-slate-400"
               }`}
             >
               <Icon className="w-4 h-4" />

@@ -3,42 +3,58 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --midnight: theme("colors.midnight");
+    --deep: theme("colors.deep");
+    --primary: theme("colors.primary");
+    --vivid: theme("colors.vivid");
+    --lavender: theme("colors.lavender");
+    --flash: theme("colors.flash");
+    --storm: theme("colors.storm");
+    --pearl: theme("colors.pearl");
+    --crimson: theme("colors.crimson");
+    color-scheme: dark;
+  }
+  :focus-visible {
+    outline: 2px solid var(--lavender);
+    outline-offset: 3px;
+  }
   html,
   body,
   #root {
     min-height: 100%;
-    background-color: #080f1e;
-    color: #f8fafc;
+    background-color: var(--midnight);
+    color: var(--pearl);
     font-family: "Inter", system-ui, sans-serif;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(56, 189, 248, 0.35) rgba(8, 15, 30, 0.4);
+    scrollbar-color: rgba(139, 92, 246, 0.35) rgba(9, 5, 20, 0.4);
   }
 }
 
 .hud-panel {
-  background: linear-gradient(180deg, rgba(14, 26, 48, 0.82) 0%, rgba(8, 15, 30, 0.88) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(180deg, rgba(31, 20, 54, 0.82) 0%, rgba(9, 5, 20, 0.88) 100%);
+  border: 1px solid rgba(196, 181, 253, 0.22);
   backdrop-filter: blur(12px);
 }
 
 .hud-btn-primary {
-  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
-  color: #04101f;
+  background: linear-gradient(135deg, #8045dc 0%, #5b21b6 100%);
+  color: var(--pearl);
   font-weight: 700;
   transition:
     transform 140ms ease,
     box-shadow 140ms ease,
     filter 140ms ease;
-  box-shadow: 0 8px 28px -8px rgba(56, 189, 248, 0.65);
+  box-shadow: 0 8px 28px -8px rgba(139, 92, 246, 0.32);
 }
 
 .hud-btn-primary:hover:not(:disabled) {
   transform: translateY(-1px);
   filter: brightness(1.08);
-  box-shadow: 0 12px 32px -6px rgba(56, 189, 248, 0.8);
+  box-shadow: 0 12px 32px -6px rgba(139, 92, 246, 0.4);
 }
 
 .hud-btn-primary:disabled {
@@ -53,21 +69,21 @@
 @keyframes emergencyPulse {
   0%,
   100% {
-    box-shadow: inset 0 0 120px rgba(239, 68, 68, 0.28);
+    box-shadow: inset 0 0 120px rgba(255, 54, 94, 0.1);
   }
   50% {
-    box-shadow: inset 0 0 180px rgba(239, 68, 68, 0.62);
+    box-shadow: inset 0 0 180px rgba(255, 54, 94, 0.26);
   }
 }
 
 .emergency-vignette {
-  animation: emergencyPulse 0.65s ease-in-out infinite;
+  animation: emergencyPulse 2.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .emergency-vignette {
     animation: none;
-    box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.35);
+    box-shadow: inset 0 0 90px rgba(255, 54, 94, 0.35);
   }
 }
 
@@ -83,7 +99,7 @@
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: #080f1e;
+  background: var(--midnight);
   top: 50%;
   transform: translateY(-50%);
 }
@@ -96,7 +112,7 @@
 
 .hero-shade {
   background:
-    linear-gradient(90deg, #040d20ed, transparent 67%), linear-gradient(0deg, #081326bd, transparent 50%);
+    linear-gradient(90deg, #090514ed, transparent 67%), linear-gradient(0deg, #160d2bbd, transparent 50%);
 }
 .flight-intro {
   position: absolute;
@@ -114,7 +130,10 @@
 }
 .flight-intro h1 span {
   display: block;
-  color: #60d3ff;
+  color: var(--lavender);
+  background: linear-gradient(150deg, var(--flash), var(--lavender) 42%, var(--primary));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
   font-size: 1.46em;
   letter-spacing: -0.06em;
 }
@@ -130,7 +149,7 @@
 }
 @media (max-aspect-ratio: 6/5), (max-width: 760px) {
   .hero-shade {
-    background: linear-gradient(0deg, #050e1e 6%, #061531d9 33%, transparent 61%);
+    background: linear-gradient(0deg, #090514 6%, #160d2bd9 33%, transparent 61%);
   }
   .flight-intro {
     top: auto;

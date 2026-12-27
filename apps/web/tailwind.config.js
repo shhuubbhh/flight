@@ -1,13 +1,24 @@
+import palette from "./src/palette.json";
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
       colors: {
-        navy: "#080F1E",
-        deepblue: "#14243D",
-        aviation: "#38BDF8",
+        ...palette,
+        slate: {
+          100: "#F8F7FF",
+          200: "#E6E1F3",
+          300: "#D1CBE1",
+          400: "#ABA1BF",
+          500: "#978CAA",
+          600: "#706187",
+          700: "#44365A",
+          800: "#2B2040",
+          900: palette.deep,
+          950: palette.midnight,
+        },
         amberAlert: "#F59E0B",
-        warnRed: "#EF4444",
+        warnRed: "#FF365E",
         survivor: "#22C55E",
       },
       fontFamily: {
