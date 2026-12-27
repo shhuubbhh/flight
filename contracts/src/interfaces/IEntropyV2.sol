@@ -5,7 +5,7 @@ pragma solidity ^0.8.24;
  * @title IEntropyV2
  * @notice Minimal interface matching @pythnetwork/entropy-sdk-solidity/IEntropyV2.sol
  *         for local compilation without requiring lib/ git submodules.
- *         Switch import to @pythnetwork/entropy-sdk-solidity/IEntropyV2.sol when installing via forge.
+ *         The full SDK interface can be used with Forge.
  */
 interface IEntropyV2 {
     function getDefaultProvider() external view returns (address provider);

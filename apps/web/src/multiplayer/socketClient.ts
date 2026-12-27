@@ -1,3 +1,5 @@
+import { REMOVAL_MESSAGE } from "@flight404/game-types";
+import { soundEngine } from "../audio/SoundEngine";
 import { io, type Socket } from "socket.io-client";
 import type {
   AircraftCapacity,
@@ -66,6 +68,17 @@ class SocketClient {
       useGameStore.getState().setSession(session);
     });
 
+    socket.on("room:player-kicked", ({ roomId }: { roomId: string }) => {
+      const state = useGameStore.getState();
+      if (state.room?.roomId !== roomId) return;
+      sessionStorage.removeItem("f404_last_room");
+      state.setRoom(null);
+      state.setChatOpen(false);
+      state.setBoardingPassOpen(false);
+      state.setRoute("landing");
+      state.pushToast(REMOVAL_MESSAGE, "warning");
+    });
+
     socket.on("room:list", (rooms: RoomSummary[]) => {
       useGameStore.getState().setPublicRooms(rooms);
     });
@@ -76,18 +89,31 @@ class SocketClient {
 
     socket.on("seat:exchange:incoming", (req: SeatExchangeRequest) => {
       const s = useGameStore.getState();
+      if (s.room?.flightId !== req.flightId) return;
       if (s.session?.player.id === req.receiverId) {
-        s.pushToast(
-          `${req.requesterName} (${req.requesterSeat}) wants to swap for your seat ${req.receiverSeat}!`,
-          "info"
-        );
+        soundEngine.playSwapRequest();
+        s.setBoardingPassOpen(false);
+        s.setChatOpen(false);
+        s.setSelectedSeat(null);
+        if (s.route !== "play")
+          s.pushToast(req.requesterName + " requested a seat swap. Open Play to respond.", "info");
       }
+    });
+
+    socket.on("seat:exchange:updated", (req: SeatExchangeRequest) => {
+      const s = useGameStore.getState();
+      const id = s.session?.player.id;
+      if (s.room?.flightId !== req.flightId || (id !== req.requesterId && id !== req.receiverId)) return;
+      const action =
+        req.status === "REJECTED" ? "rejected" : req.status === "CANCELLED" ? "cancelled" : "expired";
+      s.pushToast(`Seat swap ${action}. ${req.requesterSeat} ↔ ${req.receiverSeat}`, "info");
     });
 
     socket.on("seat:exchange:completed", (req: SeatExchangeRequest) => {
       const s = useGameStore.getState();
       const myId = s.session?.player.id;
       if (myId === req.requesterId || myId === req.receiverId) {
+        soundEngine.playSwapConfirm();
         s.pushToast(`Seat swap confirmed! ${req.requesterSeat} ↔ ${req.receiverSeat}`, "success");
       }
     });
@@ -178,8 +204,20 @@ class SocketClient {
     await this.emitAck("room:startBoardingClose", { roomId });
   }
 
-  async requestExchange(roomId: string, targetSeat: string): Promise<SeatExchangeRequest> {
-    return this.emitAck<SeatExchangeRequest>("seat:exchange:request", { roomId, targetSeat });
+  async kickPlayer(roomId: string, playerId: string): Promise<void> {
+    return this.emitAck("room:kick-player", { roomId, playerId });
+  }
+
+  async cancelExchange(roomId: string, exchangeId: string): Promise<SeatExchangeRequest> {
+    return this.emitAck("seat:exchange:cancel", { roomId, exchangeId });
+  }
+
+  async requestExchange(
+    roomId: string,
+    targetSeat: string,
+    receiverId: string,
+  ): Promise<SeatExchangeRequest> {
+    return this.emitAck<SeatExchangeRequest>("seat:exchange:request", { roomId, targetSeat, receiverId });
   }
 
   async acceptExchange(roomId: string, exchangeId: string): Promise<SeatExchangeRequest> {

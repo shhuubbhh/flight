@@ -1,6 +1,6 @@
 /**
  * Statistical fairness simulation proving zero systematic seat bias
- * across 20,000 simulated flights (window vs middle vs aisle, front vs back).
+ * across 10,000 simulated flights (window vs middle vs aisle, front vs back).
  */
 import {
   deriveFlightConfiguration,
@@ -25,6 +25,7 @@ let aisleWins = 0;
 let minDur = 999;
 let maxDur = 0;
 let durSum = 0;
+const buckets = Array<number>(6).fill(0);
 
 for (let i = 0; i < TRIALS; i++) {
   const winSeed = deriveMockSeed("WIN", "sim", i);
@@ -47,6 +48,7 @@ for (let i = 0; i < TRIALS; i++) {
   minDur = Math.min(minDur, flightDurationSec);
   maxDur = Math.max(maxDur, flightDurationSec);
   durSum += flightDurationSec;
+  buckets[flightDurationSec - 15]++;
 }
 
 const totalSelections = TRIALS * SURVIVORS;
@@ -57,15 +59,22 @@ for (const count of seatWins.values()) {
   chiSquare += (diff * diff) / expectedPerSeat;
 }
 
-console.log(`=== Flight 404 Fairness Simulation (${TRIALS} flights, ${CAPACITY} seats, ${SURVIVORS} survivors) ===`);
+console.log(
+  `=== Flight 404 Fairness Simulation (${TRIALS} flights, ${CAPACITY} seats, ${SURVIVORS} survivors) ===`
+);
 console.log(`Expected wins per seat: ${expectedPerSeat.toFixed(1)}`);
-console.log(`Window (A/F): ${(100 * windowWins / totalSelections).toFixed(2)}% (expected 33.33%)`);
-console.log(`Middle (B/E): ${(100 * middleWins / totalSelections).toFixed(2)}% (expected 33.33%)`);
-console.log(`Aisle  (C/D): ${(100 * aisleWins / totalSelections).toFixed(2)}% (expected 33.33%)`);
+console.log(`Window (A/F): ${((100 * windowWins) / totalSelections).toFixed(2)}% (expected 33.33%)`);
+console.log(`Middle (B/E): ${((100 * middleWins) / totalSelections).toFixed(2)}% (expected 33.33%)`);
+console.log(`Aisle  (C/D): ${((100 * aisleWins) / totalSelections).toFixed(2)}% (expected 33.33%)`);
 console.log(`Chi-square (df=35): ${chiSquare.toFixed(2)} (99% critical value ~57.34)`);
-console.log(`Duration range: [${minDur}s, ${maxDur}s], mean ${(durSum / TRIALS).toFixed(2)}s (expected 45.00s)`);
+console.log(
+  `Duration range: [${minDur}s, ${maxDur}s], mean ${(durSum / TRIALS).toFixed(2)}s (expected 17.50s)`
+);
 
-if (chiSquare > 66.62 || minDur < 30 || maxDur > 60) {
+console.log("Duration counts (15 through 20 seconds)", buckets);
+const expected = TRIALS / buckets.length;
+const durationChi = buckets.reduce((sum, n) => sum + (n - expected) ** 2 / expected, 0);
+if (chiSquare > 66.62 || minDur !== 15 || maxDur !== 20 || durationChi > 20.52) {
   console.error("FAIRNESS CHECK FAILED");
   process.exit(1);
 }

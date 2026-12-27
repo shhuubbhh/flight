@@ -21,13 +21,18 @@ CREATE TABLE IF NOT EXISTS flights (
   passenger_count INTEGER NOT NULL DEFAULT 0,
   survivor_count INTEGER NOT NULL CHECK (survivor_count BETWEEN 1 AND 5),
   current_phase TEXT NOT NULL,
-  flight_duration_sec INTEGER CHECK (flight_duration_sec IS NULL OR flight_duration_sec BETWEEN 30 AND 60),
+  flight_duration_sec INTEGER,
   crash_environment TEXT NOT NULL DEFAULT 'ocean',
   randomness_mode TEXT NOT NULL CHECK (randomness_mode IN ('MOCK', 'PYTH_ENTROPY')),
   blockchain_network TEXT NOT NULL,
   contract_address TEXT,
   contract_flight_id TEXT,
-  algorithm_version TEXT NOT NULL DEFAULT 'flight404-keccak-v1',
+  algorithm_version TEXT NOT NULL DEFAULT 'flight404-keccak-v2',
+  CONSTRAINT flights_flight_duration_sec_check CHECK (
+    flight_duration_sec IS NULL
+    OR (algorithm_version = 'flight404-keccak-v1' AND flight_duration_sec BETWEEN 30 AND 60)
+    OR (algorithm_version = 'flight404-keccak-v2' AND flight_duration_sec BETWEEN 15 AND 20)
+  ),
   roster_commitment TEXT,
   initial_seat_commitment TEXT,
   final_seat_commitment TEXT,

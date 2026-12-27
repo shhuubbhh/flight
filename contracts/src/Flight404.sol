@@ -8,9 +8,9 @@ import { IEntropyConsumer } from "./interfaces/IEntropyConsumer.sol";
  * @title Flight404
  * @notice Provably fair multiplayer survival game powered by Pyth Entropy V2.
  *
- * Strictly enforces three-stage verifiable randomness (algorithm: flight404-keccak-v1):
+ * Strictly enforces three-stage verifiable randomness (algorithm: flight404-keccak-v2):
  *   A. SEAT_ASSIGNMENT — after passenger roster commitment
- *   B. FLIGHT_CONFIG   — after final seat mapping commitment (derives duration 30-60s & environment)
+ *   B. FLIGHT_CONFIG   — after final seat mapping commitment (derives duration 15-20s & environment)
  *   C. WINNERS         — only after earliestWinnerRequestTime has elapsed
  *
  * Fairness guarantees:
@@ -18,10 +18,10 @@ import { IEntropyConsumer } from "./interfaces/IEntropyConsumer.sol";
  *   - Immutable passenger count, survivor count, and final seat mapping after commitment
  *   - Zero administrative winner selection or seed rerolling
  *   - Permissionless finalization once Entropy callbacks arrive
- *   - Exact parity with @flight404/randomness TypeScript engine
+ *   - Exact parity with the Flight 404 TypeScript randomness engine
  */
 contract Flight404 is IEntropyConsumer {
-    string public constant ALGORITHM_VERSION = "flight404-keccak-v1";
+    string public constant ALGORITHM_VERSION = "flight404-keccak-v2";
     string public constant DOMAIN_TAG = "FLIGHT404_V1";
 
     uint8 private constant PURPOSE_SEAT_SHUFFLE = 1;
@@ -32,8 +32,8 @@ contract Flight404 is IEntropyConsumer {
     uint16 public constant MIN_PASSENGERS = 6;
     uint16 public constant MIN_SURVIVORS = 1;
     uint16 public constant MAX_SURVIVORS = 5;
-    uint64 public constant MIN_FLIGHT_DURATION_SEC = 30;
-    uint64 public constant MAX_FLIGHT_DURATION_SEC = 60;
+    uint64 public constant MIN_FLIGHT_DURATION_SEC = 15;
+    uint64 public constant MAX_FLIGHT_DURATION_SEC = 20;
     uint64 public constant REQUEST_TIMEOUT_SEC = 1800; // 30 minutes before permissionless cancel
 
     enum FlightStatus {
@@ -333,7 +333,7 @@ contract Flight404 is IEntropyConsumer {
     }
 
     /**
-     * @notice Permissionless derivation of flight duration (30–60s) and environment from flightSeed.
+     * @notice Permissionless derivation of flight duration (15–20s) and environment from flightSeed.
      *         Locks `earliestWinnerRequestTime` so winner randomness cannot be requested early.
      */
     function finalizeFlightConfiguration(bytes32 flightId, uint64 takeoffDelaySec) external {
@@ -341,7 +341,9 @@ contract Flight404 is IEntropyConsumer {
         _requireStatus(f, FlightStatus.FLIGHT_SEED_FULFILLED);
         if (takeoffDelaySec > 30) revert InvalidConfiguration();
 
-        uint64 durationSec = uint64(30 + _uniformIndex(PURPOSE_FLIGHT_DURATION, flightId, f.flightSeed, 0, 31));
+        uint64 span = MAX_FLIGHT_DURATION_SEC - MIN_FLIGHT_DURATION_SEC + 1;
+        uint64 durationSec = MIN_FLIGHT_DURATION_SEC
+            + uint64(_uniformIndex(PURPOSE_FLIGHT_DURATION, flightId, f.flightSeed, 0, span));
         uint8 envId = uint8(_uniformIndex(PURPOSE_CRASH_ENV, flightId, f.flightSeed, 0, 5));
 
         f.flightDurationSec = durationSec;

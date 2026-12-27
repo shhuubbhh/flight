@@ -1,10 +1,10 @@
+import { inviteCode, LobbyCode, PassengerManager } from "../components/LobbyControls";
+import { SeatSwap, swapInstructions } from "../components/SeatSwap";
 import { usePractice } from "../game/practice";
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeftRight,
   Bot,
   Camera,
-  Check,
   Eye,
   LogOut,
   MessageSquare,
@@ -15,7 +15,6 @@ import {
   Users,
   Volume2,
   VolumeX,
-  X,
   Map,
   Box,
   FastForward,
@@ -96,7 +95,14 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
 
   const [displayName, setDisplayName] = useState(session?.player.displayName ?? "");
   const [avatarId, setAvatarId] = useState(session?.player.avatarId ?? "pilot");
-  const [roomCodeInput, setRoomCodeInput] = useState("");
+  const [roomCodeInput, setRoomCodeInput] = useState(inviteCode);
+  useEffect(() => {
+    if (!room || practice || !inviteCode()) return;
+    const url = new URL(location.href);
+    url.searchParams.delete("join");
+    history.replaceState(null, "", url);
+    setRoomCodeInput("");
+  }, [room?.roomId, practice]);
   const [createName, setCreateName] = useState("");
   const [createPrivate, setCreatePrivate] = useState(false);
   const [createCapacity, setCreateCapacity] = useState<AircraftCapacity>(36);
@@ -108,6 +114,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
       if (
         playerId &&
         room?.phase === "SEAT_EXCHANGE" &&
+        !room.pendingExchanges.some((ex) => ex.receiverId === playerId || ex.requesterId === playerId) &&
         room.passengers.some((p) => p.currentSeat === label && p.id !== playerId)
       ) {
         setSelectedSeat(label);
@@ -134,6 +141,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
   // A pass opened automatically during assignment must not obscure timed shots.
   useEffect(() => {
     if (
+      room?.phase === "SEAT_EXCHANGE" ||
       room?.phase === "SEATS_LOCKED" ||
       room?.phase === "TAKEOFF" ||
       room?.phase === "MAYDAY" ||
@@ -145,7 +153,6 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
 
   const myPlayer = room?.passengers.find((p) => p.id === playerId);
   const isHost = Boolean(room && room.hostId === playerId);
-  const incomingRequests = room?.pendingExchanges.filter((ex) => ex.receiverId === playerId) ?? [];
 
   useEffect(() => {
     soundEngine.syncWithPhase(
@@ -229,46 +236,6 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
     }
   };
 
-  const handleRequestSwap = async (seatLabel: string) => {
-    if (!room) return;
-    try {
-      if (practice) {
-        simulation.swap(seatLabel);
-        setSelectedSeat(null);
-        soundEngine.playSwapConfirm();
-        return;
-      }
-      await socketClient.requestExchange(room.roomId, seatLabel);
-      pushToast(`Exchange request sent for seat ${seatLabel}!`, "info");
-      setSelectedSeat(null);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Swap failed", "error");
-    }
-  };
-
-  const handleRespondSwap = async (exchangeId: string, accept: boolean) => {
-    if (!room) return;
-    try {
-      if (accept) {
-        await socketClient.acceptExchange(room.roomId, exchangeId);
-        soundEngine.playSwapConfirm();
-      } else {
-        await socketClient.rejectExchange(room.roomId, exchangeId);
-      }
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Action failed", "error");
-    }
-  };
-
-  const handleRejectSwap = async (exchangeId: string) => {
-    if (!room) return;
-    try {
-      await socketClient.rejectExchange(room.roomId, exchangeId);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Action failed", "error");
-    }
-  };
-
   // ============================================================
   // View 1: Airport Terminal Lobby Browser (not yet inside a room)
   // ============================================================
@@ -335,7 +302,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                   onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
                   placeholder="ABC123"
                   maxLength={10}
-                  className="flex-1 px-3 py-2 rounded-xl bg-midnight border border-white/15 font-mono text-sm uppercase text-white focus:outline-none focus:border-lavender"
+                  className="min-w-0 flex-1 px-3 py-2 rounded-xl bg-midnight border border-white/15 font-mono text-sm uppercase text-white focus:outline-none focus:border-lavender"
                 />
                 <button
                   type="button"
@@ -512,17 +479,16 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                 ? "crash"
                 : "results";
 
-  const selectedOccupant = selectedSeat
-    ? room.passengers.find((p) => (p.currentSeat ?? p.finalSeat) === selectedSeat)
-    : undefined;
-
+  const exchange = room.phase === "SEAT_EXCHANGE";
   const topOffsetClass = serverConfig?.randomnessMode === "MOCK" ? "top-24" : "top-16";
 
   return (
-    <div className="relative w-full h-[100dvh] overflow-hidden bg-midnight">
+    <div
+      className={`relative w-full h-[100dvh] overflow-hidden bg-midnight ${exchange ? "flex flex-col gap-2 pb-16 md:pb-5" : ""}`}
+    >
       {/* Live 3D Scene (or 2D Fallback) */}
       {webglSupported && !(room.phase === "SEAT_EXCHANGE" && seatMapViewMode === "2d") && !skipCinematic ? (
-        <div className="absolute inset-0 isolate">
+        <div className={exchange ? "relative flex-1 min-h-0 isolate" : "absolute inset-0 isolate"}>
           <FlightScene3D
             mode={sceneMode}
             phase={room.phase}
@@ -546,7 +512,9 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           />
         </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center pt-20 pb-20 px-4 bg-gradient-to-b from-midnight to-deep">
+        <div
+          className={`flex items-center justify-center px-4 bg-gradient-to-b from-midnight to-deep ${exchange ? "flex-1 min-h-0" : "absolute inset-0 pt-20 pb-20"}`}
+        >
           {sceneMode !== "cabin" && sceneMode !== "results" && (
             <div className="text-center">
               <Plane className="w-14 h-14 mx-auto text-violet-400 mb-4" />
@@ -578,131 +546,113 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
 
       {/* Minimal Top HUD Strip */}
       <div
-        className={`fixed left-3 right-3 ${topOffsetClass} z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none`}
+        className={`z-30 pointer-events-none ${exchange ? "order-first shrink-0 mx-3 " + (serverConfig?.randomnessMode === "MOCK" ? "mt-24" : "mt-16") : "fixed left-3 right-3 " + topOffsetClass}`}
       >
-        <div className="hud-panel rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2 pointer-events-auto text-xs">
-          <div>
-            <span className="font-display font-bold text-lavender text-sm mr-2">{room.flightNumber}</span>
-            <span className="font-mono text-slate-300">{room.flightStatusLabel}</span>
-          </div>
-          <span className="w-px h-4 bg-white/15" />
-          <span className="font-mono text-slate-200 flex items-center gap-1">
-            <Users className="w-3.5 h-3.5 text-lavender" />
-            {room.passengers.length}/{room.capacity}
-          </span>
-          <span className="font-mono text-[#22C55E]">{room.survivorCount} survive</span>
-          {myPlayer?.currentSeat && (
-            <>
-              <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono font-bold text-white">Seat {myPlayer.currentSeat}</span>
-            </>
-          )}
-          {elapsedFlightSec !== null && (
-            <>
-              <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono text-lavender">{formatElapsedSeconds(elapsedFlightSec)}</span>
-            </>
-          )}
-          {remainingExchangeSec !== null && (
-            <>
-              <span className="w-px h-4 bg-white/15" />
-              <span className="font-mono font-bold text-[#F59E0B]">{remainingExchangeSec}s left</span>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 pointer-events-auto">
-          {myPlayer?.currentSeat && (
-            <button
-              type="button"
-              onClick={() => setBoardingPassOpen(true)}
-              className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
-              title="View boarding pass"
-            >
-              <Ticket className="w-3.5 h-3.5 text-lavender" />
-            </button>
-          )}
-          {room.phase === "SEAT_EXCHANGE" && (
-            <button
-              type="button"
-              onClick={() => setSeatMapViewMode(seatMapViewMode === "3d" ? "2d" : "3d")}
-              className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
-            >
-              {seatMapViewMode === "3d" ? <Map className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
-              <span className="inline">{seatMapViewMode === "3d" ? "2D Map" : "3D Cabin"}</span>
-            </button>
-          )}
-          {(room.phase === "TAKEOFF" || room.phase === "CRASH") && (
-            <button
-              type="button"
-              onClick={() => setSkipCinematic(!skipCinematic)}
-              className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1 hover:bg-white/10"
-              title="Toggle cinematic animation"
-            >
-              <FastForward className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => updateAudio({ muted: !audio.muted })}
-            className="hud-panel rounded-lg p-2 hover:bg-white/10"
-            aria-label="Toggle mute"
-          >
-            {audio.muted ? (
-              <VolumeX className="w-3.5 h-3.5 text-crimson" />
-            ) : (
-              <Volume2 className="w-3.5 h-3.5 text-lavender" />
+        {room.phase === "LOBBY" && !practice && <LobbyCode code={room.roomCode} />}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="hud-panel rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2 pointer-events-auto text-xs">
+            <div className={exchange || room.phase === "LOBBY" ? "hidden sm:block" : ""}>
+              <span className="font-display font-bold text-lavender text-sm mr-2">{room.flightNumber}</span>
+              <span className="font-mono text-slate-300">{room.flightStatusLabel}</span>
+            </div>
+            <span className="hidden sm:block w-px h-4 bg-white/15" />
+            <span className="font-mono text-slate-200 flex items-center gap-1">
+              <Users className="w-3.5 h-3.5 text-lavender" />
+              {room.passengers.length}/{room.capacity}
+            </span>
+            <span className="font-mono text-[#22C55E]">{room.survivorCount} survive</span>
+            {myPlayer?.currentSeat && (
+              <>
+                <span className="w-px h-4 bg-white/15" />
+                <span className="font-mono font-bold text-white">Seat {myPlayer.currentSeat}</span>
+              </>
             )}
-          </button>
-          {!practice && (
+            {elapsedFlightSec !== null && (
+              <>
+                <span className="w-px h-4 bg-white/15" />
+                <span className="font-mono text-lavender">{formatElapsedSeconds(elapsedFlightSec)}</span>
+              </>
+            )}
+            {remainingExchangeSec !== null && (
+              <>
+                <span className="w-px h-4 bg-white/15" />
+                <span className="font-mono font-bold text-[#F59E0B]">{remainingExchangeSec}s left</span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 pointer-events-auto">
+            {myPlayer?.currentSeat && (
+              <button
+                type="button"
+                onClick={() => setBoardingPassOpen(true)}
+                className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
+                title="View boarding pass"
+              >
+                <Ticket className="w-3.5 h-3.5 text-lavender" />
+              </button>
+            )}
+            {room.phase === "SEAT_EXCHANGE" && (
+              <button
+                type="button"
+                onClick={() => setSeatMapViewMode(seatMapViewMode === "3d" ? "2d" : "3d")}
+                className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
+              >
+                {seatMapViewMode === "3d" ? <Map className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
+                <span className="inline">{seatMapViewMode === "3d" ? "2D Map" : "3D Cabin"}</span>
+              </button>
+            )}
+            {(room.phase === "TAKEOFF" || room.phase === "CRASH") && (
+              <button
+                type="button"
+                onClick={() => setSkipCinematic(!skipCinematic)}
+                className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1 hover:bg-white/10"
+                title="Toggle cinematic animation"
+              >
+                <FastForward className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
-              aria-label="Flight chat"
-              onClick={() => setChatOpen(!chatOpen)}
-              className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
+              onClick={() => updateAudio({ muted: !audio.muted })}
+              className="hud-panel rounded-lg p-2 hover:bg-white/10"
+              aria-label="Toggle mute"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-lavender" />
+              {audio.muted ? (
+                <VolumeX className="w-3.5 h-3.5 text-crimson" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-lavender" />
+              )}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={leave}
-            className="hud-panel rounded-lg p-2 hover:bg-crimson/20 text-slate-300 hover:text-crimson"
-            aria-label="Leave flight"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
+            {!practice && (
+              <button
+                type="button"
+                aria-label="Flight chat"
+                onClick={() => setChatOpen(!chatOpen)}
+                className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-lavender" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={leave}
+              className="hud-panel rounded-lg p-2 hover:bg-crimson/20 text-slate-300 hover:text-crimson"
+              aria-label="Leave flight"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Phase-specific Overlays */}
       {room.phase === "LOBBY" && (
-        <div className="fixed inset-x-3 bottom-16 md:bottom-5 z-20 max-w-2xl mx-auto hud-panel rounded-2xl p-3 space-y-1 max-h-[39dvh] overflow-auto">
+        <div className="fixed inset-x-3 bottom-16 md:bottom-5 z-20 max-w-2xl mx-auto hud-panel rounded-2xl p-3 space-y-1 max-h-[40dvh] overflow-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-mono text-lavender uppercase">
-                Gate {room.gate} ·{" "}
-                {practice ? (
-                  "Simulated passengers · Unverified"
-                ) : (
-                  <>
-                    Room Code <strong className="text-white">{room.roomCode}</strong>
-                    <button
-                      type="button"
-                      className="text-pearl ml-3 underline underline-offset-4"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(room.roomCode);
-                          pushToast("Invite code copied", "success");
-                        } catch {
-                          pushToast("Share room code " + room.roomCode, "info");
-                        }
-                      }}
-                    >
-                      Copy invite code
-                    </button>
-                  </>
-                )}
+                Gate {room.gate} · {practice ? "Simulated passengers · Unverified" : "Boarding"}
               </div>
               <h2 className="font-display font-bold text-xl text-white">{room.roomName}</h2>
             </div>
@@ -714,6 +664,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
             </div>
           </div>
 
+          {myPlayer && <p className="text-[13px] leading-snug text-pearl">{swapInstructions}</p>}
           {/* Passenger Chips */}
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {room.passengers.map((p) => {
@@ -734,6 +685,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           {isHost && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
               <div className="flex flex-wrap items-center gap-2">
+                {!practice && <PassengerManager room={room} />}
                 {!practice && serverConfig?.allowDevBots && (
                   <button
                     type="button"
@@ -777,91 +729,8 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
         </div>
       )}
 
-      {/* Seat Exchange Drawer */}
       {room.phase === "SEAT_EXCHANGE" && (
-        <>
-          {!selectedSeat && !incomingRequests.length && (
-            <div className="fixed bottom-16 md:bottom-6 inset-x-0 flex justify-center pointer-events-none">
-              <div className="hud-panel rounded-xl px-4 py-2 text-xs flex items-center gap-4">
-                {myPlayer ? "Select another passenger to trade seats" : "Spectating seat exchange"}
-                {practice && (
-                  <button
-                    className="hud-btn-primary pointer-events-auto rounded-lg px-3 py-2"
-                    onClick={simulation.next}
-                  >
-                    Lock seats
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          {/* Incoming Exchange Requests */}
-          {incomingRequests.length > 0 && (
-            <div className="fixed left-3 bottom-20 md:bottom-6 z-30 w-[calc(100vw-24px)] max-w-sm space-y-2">
-              {incomingRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="hud-panel rounded-xl p-3.5 border border-[#F59E0B]/50 shadow-xl space-y-2.5"
-                >
-                  <div className="flex items-center gap-2 text-xs text-amber-300 font-bold">
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                    Seat Exchange Request
-                  </div>
-                  <p className="text-xs text-slate-200">
-                    <strong>{req.requesterName}</strong> ({req.requesterSeat}) wants to swap for your seat{" "}
-                    <strong>{req.receiverSeat}</strong>.
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleRespondSwap(req.id, true)}
-                      className="flex-1 py-1.5 rounded-lg bg-[#22C55E] text-[#041409] font-bold text-xs flex items-center justify-center gap-1"
-                    >
-                      <Check className="w-3.5 h-3.5" /> Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleRejectSwap(req.id)}
-                      className="flex-1 py-1.5 rounded-lg bg-white/10 text-slate-200 font-semibold text-xs flex items-center justify-center gap-1"
-                    >
-                      <X className="w-3.5 h-3.5" /> Decline
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Selected Seat Action Card */}
-          {!incomingRequests.length &&
-            myPlayer &&
-            selectedSeat &&
-            selectedOccupant &&
-            selectedOccupant.id !== playerId && (
-              <div className="fixed inset-x-0 bottom-20 md:bottom-6 z-30 flex justify-center px-4 pointer-events-none">
-                <div className="hud-panel rounded-2xl px-5 py-3.5 flex items-center gap-4 pointer-events-auto border border-lavender/50">
-                  <div>
-                    <div className="text-xs text-slate-400">Seat {selectedSeat}</div>
-                    <div className="font-bold text-sm text-white">{selectedOccupant.displayName}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleRequestSwap(selectedSeat)}
-                    className="px-4 py-2 rounded-xl hud-btn-primary text-xs flex items-center gap-1.5"
-                  >
-                    <ArrowLeftRight className="w-3.5 h-3.5" /> {practice ? "Swap seats" : "Request Exchange"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSeat(null)}
-                    className="p-1.5 text-slate-400 hover:text-white"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-        </>
+        <SeatSwap room={room} me={myPlayer} now={now} practice={practice ? simulation : undefined} />
       )}
 
       {/* In-Flight Camera Selector Bar */}
@@ -926,7 +795,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
       {/* Accessibility Captions */}
       {accessibility.captionsEnabled && captionText && (
         <div
-          className={`fixed ${room.phase === "LOBBY" ? "bottom-[40dvh] md:bottom-48" : "bottom-[4.8rem] md:bottom-9"} inset-x-0 z-30 flex justify-center px-4 pointer-events-none`}
+          className={`fixed ${room.phase === "LOBBY" ? "bottom-[calc(40dvh+4.25rem)] md:bottom-[15rem]" : "bottom-[4.8rem] md:bottom-9"} inset-x-0 z-30 flex justify-center px-4 pointer-events-none`}
         >
           <div className="bg-midnight/90 border border-white/15 px-4 py-1.5 rounded-lg text-xs text-slate-100 max-w-lg text-center">
             {captionText}

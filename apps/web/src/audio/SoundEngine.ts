@@ -161,6 +161,10 @@ class SoundEngine {
       ),
     );
   }
+  playSwapRequest() {
+    this.cue(0, 0.29, "tone", 523, 554, 0.075, 0.02, 0.22, 0, false, 0);
+    this.cue(0.12, 0.36, "tone", 784, 784, 0.065, 0.018, 0.29, 0, false, 0);
+  }
   playSwapConfirm() {
     this.cue(0, 0.18, "tone", 598, 680, 0.13, 0.008, 0.15, 0, false, 0);
     this.cue(0.1, 0.21, "tone", 780, 820, 0.09, 0.013, 0.18, 0, false, 0);

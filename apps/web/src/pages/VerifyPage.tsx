@@ -44,6 +44,7 @@ export function VerifyPage() {
     if (!bundle) return;
     const result = verifyFlightOutcome({
       flightId: bundle.flightId,
+      algorithmVersion: bundle.algorithmVersion,
       capacity: normalizeCapacityForRandomness(bundle.capacity),
       survivorCount: bundle.survivorCount,
       canonicalRoster: bundle.canonicalRoster as Hex[],

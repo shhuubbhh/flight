@@ -1,6 +1,7 @@
 import {
   createPublicClient,
   createWalletClient,
+  encodeFunctionData,
   formatEther,
   http,
   parseAbi,
@@ -9,10 +10,13 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import type { EntropyRequestRecord, RandomnessMode, RandomnessPurpose } from "@flight404/game-types";
+import { ALGORITHM_VERSION } from "@flight404/game-types";
 import { deriveMockSeed } from "@flight404/randomness";
 import { config } from "../config.js";
 
 const FLIGHT404_ABI = parseAbi([
+  "function ALGORITHM_VERSION() view returns (string)",
+  "function getVerificationData(bytes32 flightId) view returns (uint8,uint16,uint16,uint16,bytes32,bytes32,bytes32,uint64,uint64,uint16[],uint16[],string)",
   "function createFlight(bytes32 flightId, uint16 capacity, uint16 survivorCount)",
   "function commitPassengerRoster(bytes32 flightId, bytes32[] sortedPseudonyms)",
   "function requestSeatRandomness(bytes32 flightId) payable returns (uint64)",
@@ -155,6 +159,13 @@ export class EntropyService {
       throw new Error("Pyth Entropy relayer is not configured");
     }
     const contractAddr = config.flight404ContractAddress as Hex;
+    const version = await this.publicClient.readContract({
+      address: contractAddr,
+      abi: FLIGHT404_ABI,
+      functionName: "ALGORITHM_VERSION",
+    });
+    if (version !== ALGORITHM_VERSION)
+      throw new Error("Flight contract requires migration to " + ALGORITHM_VERSION);
     return this.serializeRelayerTx(async () => {
       const tx1 = await this.walletClient!.writeContract({
         address: contractAddr,
@@ -182,6 +193,71 @@ export class EntropyService {
         confirmations: config.confirmationsRequired,
       });
       return tx2;
+    });
+  }
+
+  // The contract requires each fulfilled seed to be finalized before the next stage.
+  // A permissionless caller can win the race, so check the resulting state in either case.
+  async finalizeSeed(
+    flightId: Hex,
+    stage:
+      | { purpose: "SEAT_ASSIGNMENT"; roster: Hex[]; indices: number[]; commitment: Hex }
+      | { purpose: "FLIGHT_CONFIG"; delay: bigint; duration: number }
+      | { purpose: "WINNERS"; indices: number[] }
+  ): Promise<void> {
+    if (this.mode === "MOCK") return;
+    const wallet = this.walletClient;
+    if (!wallet || !config.flight404ContractAddress) throw new Error("Relayer not configured");
+    const address = config.flight404ContractAddress as Hex;
+    const abi = FLIGHT404_ABI;
+    const data =
+      stage.purpose === "SEAT_ASSIGNMENT"
+        ? encodeFunctionData({
+            abi,
+            functionName: "finalizeSeatAssignment",
+            args: [flightId, stage.roster, stage.indices],
+          })
+        : stage.purpose === "FLIGHT_CONFIG"
+          ? encodeFunctionData({
+              abi,
+              functionName: "finalizeFlightConfiguration",
+              args: [flightId, stage.delay],
+            })
+          : encodeFunctionData({ abi, functionName: "finalizeWinners", args: [flightId] });
+    const matches = async () => {
+      const record = await this.publicClient.readContract({
+        address,
+        abi,
+        functionName: "getVerificationData",
+        args: [flightId],
+      });
+      // FlightStatus.SEATS_ASSIGNED, FLIGHT_CONFIGURED and COMPLETED respectively.
+      if (stage.purpose === "SEAT_ASSIGNMENT") return record[0] === 5 && record[5] === stage.commitment;
+      if (stage.purpose === "FLIGHT_CONFIG") return record[0] === 9 && record[7] === BigInt(stage.duration);
+      return (
+        record[0] === 12 &&
+        record[10].length === stage.indices.length &&
+        record[10].every((seat, i) => seat === stage.indices[i])
+      );
+    };
+    await this.serializeRelayerTx(async () => {
+      if (await matches()) return;
+      try {
+        const hash = await wallet.sendTransaction({
+          account: wallet.account!,
+          chain: baseSepolia,
+          to: address,
+          data,
+        });
+        await this.publicClient.waitForTransactionReceipt({
+          hash,
+          confirmations: config.confirmationsRequired,
+        });
+      } catch (error) {
+        if (await matches()) return;
+        throw error;
+      }
+      if (!(await matches())) throw new Error("On-chain finalization mismatch");
     });
   }
 
@@ -394,17 +470,9 @@ export class EntropyService {
         });
         const [seatSeq, seatSeed, flightSeq, flightSeed, winnerSeq, winnerSeed] = res;
         const seq =
-          purpose === "SEAT_ASSIGNMENT"
-            ? seatSeq
-            : purpose === "FLIGHT_CONFIG"
-              ? flightSeq
-              : winnerSeq;
+          purpose === "SEAT_ASSIGNMENT" ? seatSeq : purpose === "FLIGHT_CONFIG" ? flightSeq : winnerSeq;
         const seed =
-          purpose === "SEAT_ASSIGNMENT"
-            ? seatSeed
-            : purpose === "FLIGHT_CONFIG"
-              ? flightSeed
-              : winnerSeed;
+          purpose === "SEAT_ASSIGNMENT" ? seatSeed : purpose === "FLIGHT_CONFIG" ? flightSeed : winnerSeed;
 
         if (seed && seed !== ZERO_HASH) {
           clearInterval(timer);

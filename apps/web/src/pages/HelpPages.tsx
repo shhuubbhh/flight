@@ -17,12 +17,12 @@ export function HowToPlayPage() {
     {
       icon: ArrowLeftRight,
       title: "3. Negotiate Seat Exchanges",
-      desc: "During the 30-second window, chat and propose mutual-consent swaps inside the 3D cabin or 2D seat map before seats lock forever.",
+      desc: "Select an occupied seat in the cabin or 2D map and request a swap. The other passenger can accept or reject it. You can cancel while waiting. Pending requests expire when the 30-second window closes.",
     },
     {
       icon: ShieldCheck,
       title: "4. Fly, Crash & Verify",
-      desc: "Seed B sets the hidden 30–60s flight duration. After impact, fresh Seed C selects the exact survivor seats—anyone can recompute them on Verify Flight.",
+      desc: "Seed B gives each flight an equal chance of lasting 15, 16, 17, 18, 19 or 20 seconds. The exact duration stays hidden until results. After impact, fresh Seed C selects the exact survivor seats—anyone can recompute them on Verify Flight.",
     },
   ];
 

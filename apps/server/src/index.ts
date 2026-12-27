@@ -42,6 +42,13 @@ export function createFlight404Server() {
   const store = new DataStore();
   const locks = new LockManager();
   const roomManager = new RoomManager(store, locks, {
+    evictSocket: (roomId, socketId) => {
+      const socket = io.sockets.sockets.get(socketId);
+      if (!socket) return;
+      socket.leave(roomId);
+      if (socket.data.activeRoomId === roomId) socket.data.activeRoomId = null;
+      socket.emit("room:player-kicked", { roomId });
+    },
     emitRoomEvent: (roomId, event, payload) => {
       io.to(roomId).emit(event, payload);
     },
@@ -103,8 +110,13 @@ export function createFlight404Server() {
     res.json({ flights: store.getFlightHistory(limit) });
   });
 
-  app.get("/api/flights/:flightId/verify", (req, res) => {
-    const bundle = roomManager.getVerificationBundleByFlightId(req.params.flightId);
+  app.get("/api/flights/:flightId/verify", async (req, res, next) => {
+    let bundle = roomManager.getVerificationBundleByFlightId(req.params.flightId);
+    try {
+      bundle ??= await store.getArchivedBundle(req.params.flightId);
+    } catch (error) {
+      return next(error);
+    }
     if (!bundle) return res.status(404).json({ error: "Flight verification data not found" });
     return res.json(bundle);
   });

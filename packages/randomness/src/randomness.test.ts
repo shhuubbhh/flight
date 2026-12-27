@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { toHex } from "viem";
 import { describe, it } from "node:test";
 import {
   assignSeatsDeterministic,
@@ -49,14 +50,17 @@ describe("Flight 404 Deterministic Randomness", () => {
     assert.equal(new Set(a.map((x) => x.seat)).size, roster.length);
   });
 
-  it("keeps flight duration strictly within [30, 60] seconds across 200 seeds", () => {
+  it("keeps flight duration strictly within [15, 20] seconds across 200 seeds", () => {
+    const draws = new Set<number>();
     for (let i = 0; i < 200; i++) {
       const cfg = deriveFlightConfiguration({
         flightIdBytes32,
         flightSeed: deriveMockSeed("FLIGHT", flightId, i),
       });
-      assert.ok(cfg.flightDurationSec >= 30 && cfg.flightDurationSec <= 60);
+      assert.ok(cfg.flightDurationSec >= 15 && cfg.flightDurationSec <= 20);
+      draws.add(cfg.flightDurationSec);
     }
+    assert.deepEqual([...draws].sort(), [15, 16, 17, 18, 19, 20]);
   });
 
   it("selects exact number of unique occupied winning seats", () => {
@@ -111,7 +115,7 @@ describe("Flight 404 Deterministic Randomness", () => {
       capacity: 36,
     });
 
-    const okReport = verifyFlightOutcome({
+    const input = {
       flightId,
       capacity: 36,
       survivorCount: 3,
@@ -127,8 +131,20 @@ describe("Flight 404 Deterministic Randomness", () => {
       recordedCrashEnvironment: cfg.crashEnvironment,
       winnerSeed,
       recordedWinningSeats: winners,
-    });
+    };
+    const okReport = verifyFlightOutcome(input);
     assert.equal(okReport.verified, true);
+    assert.equal(okReport.algorithmVersion, "flight404-keccak-v2");
+    // Captured from the previous engine with this exact flight ID and Seed B.
+    const legacy = { ...input, algorithmVersion: "flight404-keccak-v1", recordedFlightDurationSec: 60 };
+    assert.equal(verifyFlightOutcome(legacy).verified, true);
+    assert.equal(verifyFlightOutcome({ ...legacy, algorithmVersion: "flight404-keccak-v2" }).verified, false);
+    assert.equal(verifyFlightOutcome({ ...input, algorithmVersion: "unsupported" }).verified, false);
+    assert.equal(
+      verifyFlightOutcome({ ...input, recordedFlightDurationSec: cfg.flightDurationSec === 15 ? 16 : 15 })
+        .verified,
+      false
+    );
 
     const tamperedReport = verifyFlightOutcome({
       flightId,
@@ -150,7 +166,27 @@ describe("Flight 404 Deterministic Randomness", () => {
     assert.equal(tamperedReport.verified, false);
   });
 
-  it("prints cross-language test vector for Solidity verification", () => {
+  it("matches the 15-second Solidity lifecycle vector", () => {
+    const id = toFlightIdBytes32("flight-test-1");
+    const assigned = assignSeatsDeterministic({
+      flightIdBytes32: id,
+      seatSeed: toHex(0x1111, { size: 32 }),
+      capacity: 12,
+      pseudonymHashes: roster.slice(0, 6),
+    });
+    const labels = generateSeatLabels(12);
+    assert.deepEqual(
+      assigned.map(({ seat }) => labels.indexOf(seat)),
+      [7, 0, 3, 8, 11, 9]
+    );
+    const config = deriveFlightConfiguration({
+      flightIdBytes32: id,
+      flightSeed: toHex(0x2222, { size: 32 }),
+    });
+    assert.equal(config.flightDurationSec, 15);
+  });
+
+  it("selects two winners from a six-person roster", () => {
     const fixedFlightId = toFlightIdBytes32("vector-flight-1");
     const fixedRoster = [
       derivePseudonymHash(fixedFlightId, "alice"),

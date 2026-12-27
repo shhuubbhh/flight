@@ -19,6 +19,13 @@ export function ease(a: number, b: number, t: number) {
 export function elapsed(phase: GamePhase, start: number, now: number) {
   return Math.max(0, (now - start) / 1000) + (phase === "WINNER_RANDOMNESS_PENDING" ? descent : 0);
 }
+export function autoFlightShot(seconds: number) {
+  if (seconds < 4) return "front";
+  if (seconds < 6.25) return "side";
+  if (seconds < 8) return "window";
+  if (seconds < 12) return "wide";
+  return "chase";
+}
 export function flash(t: number) {
   return (
     (1 - ease(0, 0.39, t - strikes[0])) * Number(t >= strikes[0]) +

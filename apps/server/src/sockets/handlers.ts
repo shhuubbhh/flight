@@ -2,6 +2,7 @@ import type { Server, Socket } from "socket.io";
 import { z } from "zod";
 import {
   SUPPORTED_CAPACITIES,
+  REMOVAL_MESSAGE,
   type AircraftCapacity,
   type PlayerIdentity,
 } from "@flight404/game-types";
@@ -49,6 +50,7 @@ const addBotsSchema = z.object({
 
 const exchangeReqSchema = z.object({
   roomId: z.string().min(2),
+  receiverId: z.string().min(1).max(80).optional(),
   targetSeat: z.string().min(2).max(4),
 });
 
@@ -71,7 +73,7 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
 
   io.on("connection", (socket: Socket) => {
     let sessionPlayer: PlayerIdentity | null = null;
-    let activeRoomId: string | null = null;
+    socket.data.activeRoomId = null;
 
     const requirePlayer = (): PlayerIdentity => {
       if (!sessionPlayer) throw new Error("Please sign in as a guest passenger first.");
@@ -103,6 +105,8 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       try {
         const parsed = authSchema.parse(raw);
         const existing = verifyGuestToken(parsed.token);
+        if (socket.data.activeRoomId && existing?.id !== sessionPlayer?.id)
+          throw new Error("Leave the flight before changing passengers.");
         const session = createGuestSession(parsed.displayName, parsed.avatarId, existing?.id);
         sessionPlayer = session.player;
         socket.emit("auth:session", session);
@@ -119,12 +123,12 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
           throw new Error("Creating rooms too quickly. Please wait a moment.");
         }
         const parsed = createRoomSchema.parse(raw);
-        if (activeRoomId) {
-          socket.leave(activeRoomId);
-          roomManager.leaveRoom(activeRoomId, player.id, socket.id);
+        if (socket.data.activeRoomId) {
+          socket.leave(socket.data.activeRoomId);
+          roomManager.leaveRoom(socket.data.activeRoomId, player.id, socket.id);
         }
         const snap = roomManager.createRoom({ host: player, socketId: socket.id, ...parsed });
-        activeRoomId = snap.roomId;
+        socket.data.activeRoomId = snap.roomId;
         socket.join(snap.roomId);
         socket.emit("room:state", snap);
         if (ack) ack({ ok: true, data: snap });
@@ -137,13 +141,13 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       try {
         const player = requirePlayer();
         const parsed = joinRoomSchema.parse(raw);
-        if (activeRoomId) socket.leave(activeRoomId);
+        if (socket.data.activeRoomId) socket.leave(socket.data.activeRoomId);
         const snap = roomManager.joinRoom({
           roomIdOrCode: parsed.roomIdOrCode,
           player,
           socketId: socket.id,
         });
-        activeRoomId = snap.roomId;
+        socket.data.activeRoomId = snap.roomId;
         socket.join(snap.roomId);
         socket.emit("room:state", snap);
         if (ack) ack({ ok: true, data: snap });
@@ -161,12 +165,15 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
           player,
           socketId: socket.id,
         });
-        activeRoomId = snap.roomId;
+        socket.data.activeRoomId = snap.roomId;
         socket.join(snap.roomId);
         socket.emit("room:state", snap);
         if (ack) ack({ ok: true, data: snap });
       } catch (err) {
-        emitErr(err, ack);
+        if (err instanceof Error && err.message === REMOVAL_MESSAGE) {
+          socket.emit("room:player-kicked", { roomId: roomIdSchema.parse(raw).roomId });
+          ack?.({ ok: false, error: err.message });
+        } else emitErr(err, ack);
       }
     });
 
@@ -179,7 +186,7 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
           player,
           socketId: socket.id,
         });
-        activeRoomId = snap.roomId;
+        socket.data.activeRoomId = snap.roomId;
         socket.join(snap.roomId);
         socket.emit("room:state", snap);
         if (ack) ack({ ok: true, data: snap });
@@ -194,8 +201,19 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
         const parsed = roomIdSchema.parse(raw);
         socket.leave(parsed.roomId);
         roomManager.leaveRoom(parsed.roomId, player.id, socket.id);
-        if (activeRoomId === parsed.roomId) activeRoomId = null;
+        if (socket.data.activeRoomId === parsed.roomId) socket.data.activeRoomId = null;
         if (ack) ack({ ok: true });
+      } catch (err) {
+        emitErr(err, ack);
+      }
+    });
+
+    socket.on("room:kick-player", async (raw: unknown, ack?: AckFn) => {
+      try {
+        const host = requirePlayer();
+        const { roomId, playerId } = roomIdSchema.extend({ playerId: z.string().min(1).max(80) }).parse(raw);
+        await roomManager.kickPlayer(roomId, host.id, playerId, socket.id);
+        ack?.({ ok: true });
       } catch (err) {
         emitErr(err, ack);
       }
@@ -245,6 +263,7 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
           roomId: parsed.roomId,
           requesterId: player.id,
           targetSeat: parsed.targetSeat,
+          receiverId: parsed.receiverId,
         });
         if (ack) ack({ ok: true, data: req });
       } catch (err) {
@@ -252,15 +271,16 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       }
     });
 
-    const handleRespond = async (accept: boolean, raw: unknown, ack?: AckFn) => {
+    const handleRespond = async (accept: boolean | "cancel", raw: unknown, ack?: AckFn) => {
       try {
         const player = requirePlayer();
-        const parsed = exchangeRespSchema.parse({ ...(raw as object), accept });
+        const parsed = exchangeRespSchema.parse({ ...(raw as object), accept: accept === true });
         const req = await roomManager.respondSeatExchange({
           roomId: parsed.roomId,
           playerId: player.id,
           exchangeId: parsed.exchangeId,
-          accept,
+          accept: parsed.accept,
+          cancel: accept === "cancel",
         });
         if (ack) ack({ ok: true, data: req });
       } catch (err) {
@@ -268,6 +288,7 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       }
     };
 
+    socket.on("seat:exchange:cancel", (raw: unknown, ack?: AckFn) => void handleRespond("cancel", raw, ack));
     socket.on("seat:exchange:accept", (raw: unknown, ack?: AckFn) => void handleRespond(true, raw, ack));
     socket.on("seat:exchange:reject", (raw: unknown, ack?: AckFn) => void handleRespond(false, raw, ack));
 

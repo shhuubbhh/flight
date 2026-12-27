@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { Hex } from "viem";
 import {
   ALGORITHM_VERSION,
+  REMOVAL_MESSAGE,
   CRASH_DURATION_MS,
   DEFAULT_CAPACITY,
   DEFAULT_SURVIVORS,
@@ -119,10 +120,12 @@ interface InternalRoom {
   cancelReason?: string;
   errorMessage?: string;
   flightStatusLabel: FlightStatusLabel;
+  removedPlayers: Set<string>;
   socketToPlayer: Map<string, string>;
 }
 
 export interface RoomEventEmitter {
+  evictSocket?(roomId: string, socketId: string): void;
   emitRoomEvent(roomId: string, event: string, payload: unknown): void;
   emitRoomState(roomId: string, snapshot: RoomStateSnapshot): void;
   emitRoomList(rooms: RoomSummary[]): void;
@@ -136,16 +139,13 @@ export interface TimingConfig {
   maydayDurationMs?: number;
   crashDurationMs?: number;
   resultsRevealDurationMs?: number;
-  overrideFlightDurationSecForTest?: number; // Strictly for automated integration tests
 }
 
 export class RoomManager {
   private rooms = new Map<string, InternalRoom>();
   private flightCounter = 404;
   public readonly entropy: EntropyService;
-  private readonly timings: Required<Omit<TimingConfig, "overrideFlightDurationSecForTest">> & {
-    overrideFlightDurationSecForTest?: number;
-  };
+  private readonly timings: Required<TimingConfig>;
 
   constructor(
     private readonly store: DataStore,
@@ -161,7 +161,6 @@ export class RoomManager {
       maydayDurationMs: timingOverrides?.maydayDurationMs ?? MAYDAY_DURATION_MS,
       crashDurationMs: timingOverrides?.crashDurationMs ?? CRASH_DURATION_MS,
       resultsRevealDurationMs: timingOverrides?.resultsRevealDurationMs ?? RESULTS_REVEAL_DURATION_MS,
-      overrideFlightDurationSecForTest: timingOverrides?.overrideFlightDurationSecForTest,
     };
 
     this.entropy = new EntropyService((payload) => this.handleEntropyCallback(payload));
@@ -194,13 +193,12 @@ export class RoomManager {
     room.timers.push(handle);
   }
 
-  private transition(room: InternalRoom, next: GamePhase, deadlineMs?: number | null): void {
+  private transition(room: InternalRoom, next: GamePhase, deadlineMs?: number | null, startedAt = Date.now()): void {
     if (!canTransition(room.phase, next)) {
       throw new Error(`Invalid FSM transition: ${room.phase} -> ${next}`);
     }
-    const now = Date.now();
     room.phase = next;
-    room.phaseStartedAt = now;
+    room.phaseStartedAt = startedAt;
     room.phaseDeadlineAt = deadlineMs !== undefined ? deadlineMs : null;
   }
 
@@ -244,7 +242,7 @@ export class RoomManager {
       exchangeHistory: room.exchangeHistory.slice(-40),
       entropyRequests: {
         SEAT_ASSIGNMENT: { ...room.entropyRequests.SEAT_ASSIGNMENT },
-        FLIGHT_CONFIG: { ...room.entropyRequests.FLIGHT_CONFIG },
+        FLIGHT_CONFIG: { ...room.entropyRequests.FLIGHT_CONFIG, seed: isRevealOrLater ? room.entropyRequests.FLIGHT_CONFIG.seed : null },
         WINNERS: { ...room.entropyRequests.WINNERS },
       },
       commitments: { ...room.commitments },
@@ -402,6 +400,7 @@ export class RoomManager {
       createdAt: Date.now(),
       completedAt: null,
       flightStatusLabel: "Boarding",
+      removedPlayers: new Set(),
       socketToPlayer: new Map(),
     };
 
@@ -460,6 +459,7 @@ export class RoomManager {
     const room = this.rooms.get(params.roomIdOrCode) ?? this.getRoomByCode(params.roomIdOrCode);
     if (!room) throw new Error("Flight room not found.");
 
+    if (room.removedPlayers.has(params.player.id)) throw new Error(REMOVAL_MESSAGE);
     // Allow reconnecting existing passengers at ANY phase
     if (room.passengers.has(params.player.id)) {
       const p = this.addOrReconnectPassenger(room, params.player, params.socketId, false);
@@ -488,6 +488,7 @@ export class RoomManager {
   joinAsSpectator(params: { roomId: string; player: PlayerIdentity; socketId: string }): RoomStateSnapshot {
     const room = this.rooms.get(params.roomId) ?? this.getRoomByCode(params.roomId);
     if (!room) throw new Error("Flight room not found.");
+    if (room.removedPlayers.has(params.player.id)) throw new Error(REMOVAL_MESSAGE);
     room.spectators.set(params.player.id, {
       id: params.player.id,
       displayName: params.player.displayName,
@@ -497,6 +498,30 @@ export class RoomManager {
     room.socketToPlayer.set(params.socketId, params.player.id);
     this.broadcastState(room);
     return this.buildSnapshot(room);
+  }
+
+  async kickPlayer(roomId: string, hostId: string, playerId: string, socketId: string): Promise<void> {
+    await this.locks.withLock(`room:${roomId}`, () => {
+      const room = this.rooms.get(roomId);
+      if (!room || hostId !== room.hostId || room.socketToPlayer.get(socketId) !== hostId)
+        throw new Error("Only the current host can remove passengers.");
+      if (room.phase !== "LOBBY" || room.commitments.rosterCommitment)
+        throw new Error("Boarding is closed. The roster is locked.");
+      if (playerId === hostId) throw new Error("You cannot remove yourself.");
+      if (!room.passengers.has(playerId)) throw new Error("Passenger has already left.");
+
+      room.removedPlayers.add(playerId);
+      room.passengers.delete(playerId);
+      room.spectators.delete(playerId);
+      for (const [id, owner] of room.socketToPlayer) {
+        if (owner !== playerId) continue;
+        room.socketToPlayer.delete(id);
+        this.emitter.evictSocket?.(roomId, id);
+      }
+      this.emitter.emitRoomEvent(roomId, "room:passenger-removed", { roomId, playerId });
+      this.broadcastState(room);
+      this.emitter.emitRoomList(this.listPublicRooms());
+    });
   }
 
   leaveRoom(roomId: string, playerId: string, socketId: string): void {
@@ -544,6 +569,7 @@ export class RoomManager {
       const playerId = room.socketToPlayer.get(socketId);
       if (!playerId) continue;
       room.socketToPlayer.delete(socketId);
+      if ([...room.socketToPlayer.values()].includes(playerId)) continue;
 
       const spectator = room.spectators.get(playerId);
       if (spectator) {
@@ -696,6 +722,18 @@ export class RoomManager {
     });
   }
 
+  private async finalizeSeed(room: InternalRoom, stage: Parameters<EntropyService["finalizeSeed"]>[1]) {
+    try {
+      await this.entropy.finalizeSeed(room.flightIdBytes32, stage);
+      return true;
+    } catch {
+      room.cancelReason = "Could not verify on-chain finalization of " + stage.purpose;
+      this.transition(room, "CANCELLED");
+      this.broadcastState(room);
+      return false;
+    }
+  }
+
   async handleEntropyCallback(payload: EntropyCallbackPayload): Promise<void> {
     await this.locks.withLock(`room:${payload.flightId}`, async () => {
       const room = this.rooms.get(payload.flightId);
@@ -730,6 +768,16 @@ export class RoomManager {
         room.initialSeatAssignments = assigned;
         room.commitments.initialSeatCommitment = computeSeatMappingCommitment(assigned, paddedCap);
 
+        const labels = generateSeatLabels(paddedCap);
+        if (
+          !(await this.finalizeSeed(room, {
+            purpose: "SEAT_ASSIGNMENT",
+            roster: room.canonicalRoster,
+            indices: assigned.map((p) => labels.indexOf(p.seat)),
+            commitment: room.commitments.initialSeatCommitment,
+          }))
+        )
+          return;
         const seatByHash = new Map(assigned.map((e) => [e.pseudonymHash.toLowerCase(), e.seat]));
         for (const p of room.passengers.values()) {
           const seat = seatByHash.get(p.pseudonymHash.toLowerCase()) ?? null;
@@ -758,14 +806,21 @@ export class RoomManager {
         existing.provider = payload.provider;
         existing.fulfillmentTxHash = payload.fulfillmentTxHash;
         existing.fulfilledAt = Date.now();
-        this.emitter.emitRoomEvent(room.roomId, "entropy:fulfilled", existing);
+        this.emitter.emitRoomEvent(room.roomId, "entropy:fulfilled", { ...existing, seed: null });
 
         const derived = deriveFlightConfiguration({
           flightIdBytes32: room.flightIdBytes32,
           flightSeed: payload.seed,
         });
-        room.actualFlightDurationSec =
-          this.timings.overrideFlightDurationSecForTest ?? derived.flightDurationSec;
+        if (
+          !(await this.finalizeSeed(room, {
+            purpose: "FLIGHT_CONFIG",
+            duration: derived.flightDurationSec,
+            delay: BigInt(Math.ceil(this.timings.takeoffDurationMs / 1000)),
+          }))
+        )
+          return;
+        room.actualFlightDurationSec = derived.flightDurationSec;
         room.cosmetics = {
           crashEnvironment: derived.crashEnvironment,
           weather: derived.weather,
@@ -809,6 +864,14 @@ export class RoomManager {
           survivorCount: room.survivorCount,
           capacity: paddedCap,
         });
+        const labels = generateSeatLabels(paddedCap);
+        if (
+          !(await this.finalizeSeed(room, {
+            purpose: "WINNERS",
+            indices: winningSeats.map((seat) => labels.indexOf(seat)),
+          }))
+        )
+          return;
         room.winningSeats = winningSeats;
         const winSet = new Set(winningSeats);
 
@@ -908,12 +971,13 @@ export class RoomManager {
     roomId: string;
     requesterId: string;
     targetSeat: string;
+    receiverId?: string;
   }): Promise<SeatExchangeRequest> {
     return this.locks.withLock(`room:${params.roomId}`, () => {
       const room = this.rooms.get(params.roomId);
       if (!room) throw new Error("Flight room not found.");
       if (room.phase !== "SEAT_EXCHANGE") throw new Error("Seat exchange window is not open.");
-      if (room.phaseDeadlineAt && Date.now() > room.phaseDeadlineAt) {
+      if (room.phaseDeadlineAt && Date.now() >= room.phaseDeadlineAt) {
         throw new Error("Seat exchange deadline has passed.");
       }
 
@@ -924,15 +988,12 @@ export class RoomManager {
       if (!target || !target.currentSeat) throw new Error("Seat is empty or unavailable for exchange.");
       if (target.id === requester.id) throw new Error("Cannot exchange seats with yourself.");
 
-      // Prevent duplicate pending request between same pair
+      if (params.receiverId && params.receiverId !== target.id) throw new Error("That seat has changed hands.");
+      if (!target.connected || target.isBot) throw new Error("This passenger cannot respond to a swap.");
+      // Reserve both passengers under the same room lock used by accept, cancel and seat lock.
       for (const ex of room.pendingExchanges.values()) {
-        if (
-          ex.status === "PENDING" &&
-          ((ex.requesterId === requester.id && ex.receiverId === target.id) ||
-            (ex.requesterId === target.id && ex.receiverId === requester.id))
-        ) {
-          throw new Error("An exchange request already exists with this passenger.");
-        }
+        if ([ex.requesterId, ex.receiverId].some((id) => id === requester.id || id === target.id))
+          throw new Error("One of you already has a pending swap.");
       }
 
       const req: SeatExchangeRequest = {
@@ -960,17 +1021,28 @@ export class RoomManager {
     playerId: string;
     exchangeId: string;
     accept: boolean;
+    cancel?: boolean;
   }): Promise<SeatExchangeRequest> {
     return this.locks.withLock(`room:${params.roomId}`, () => {
       const room = this.rooms.get(params.roomId);
       if (!room) throw new Error("Flight room not found.");
       if (room.phase !== "SEAT_EXCHANGE") throw new Error("Seat exchange window is closed.");
-      if (room.phaseDeadlineAt && Date.now() > room.phaseDeadlineAt) {
+      if (room.phaseDeadlineAt && Date.now() >= room.phaseDeadlineAt) {
         throw new Error("Seat exchange deadline has passed.");
       }
 
       const req = room.pendingExchanges.get(params.exchangeId);
       if (!req || req.status !== "PENDING") throw new Error("Exchange request is no longer active.");
+      if (params.cancel) {
+        if (params.playerId !== req.requesterId) throw new Error("Only the requester can cancel this swap.");
+        req.status = "CANCELLED";
+        req.resolvedAt = Date.now();
+        room.pendingExchanges.delete(req.id);
+        room.exchangeHistory.push(req);
+        this.emitter.emitRoomEvent(room.roomId, "seat:exchange:updated", req);
+        this.broadcastState(room);
+        return req;
+      }
       if (req.receiverId !== params.playerId) throw new Error("Only the receiving passenger can respond.");
 
       const requester = room.passengers.get(req.requesterId);
@@ -1011,22 +1083,6 @@ export class RoomManager {
       room.pendingExchanges.delete(req.id);
       room.exchangeHistory.push(req);
 
-      // Invalidate any other pending requests involving either player
-      for (const [id, other] of room.pendingExchanges) {
-        if (
-          other.requesterId === requester.id ||
-          other.receiverId === requester.id ||
-          other.requesterId === receiver.id ||
-          other.receiverId === receiver.id
-        ) {
-          other.status = "INVALIDATED";
-          other.resolvedAt = Date.now();
-          other.reason = "Incompatible with completed swap";
-          room.pendingExchanges.delete(id);
-          room.exchangeHistory.push(other);
-        }
-      }
-
       this.emitter.emitRoomEvent(room.roomId, "seat:exchange:completed", req);
       this.pushSystemChat(
         room,
@@ -1049,6 +1105,7 @@ export class RoomManager {
         ex.resolvedAt = now;
         room.pendingExchanges.delete(id);
         room.exchangeHistory.push(ex);
+        this.emitter.emitRoomEvent(room.roomId, "seat:exchange:updated", ex);
       }
       this.emitter.emitRoomEvent(room.roomId, "seat:exchange:expired", { flightId: room.flightId });
 
@@ -1104,7 +1161,7 @@ export class RoomManager {
             purpose: "FLIGHT_CONFIG",
           });
           r.entropyRequests.FLIGHT_CONFIG = req;
-          this.emitter.emitRoomEvent(r.roomId, "entropy:requested", req);
+          this.emitter.emitRoomEvent(r.roomId, "entropy:requested", { ...req });
 
           if (req.status === "FAILED") {
             r.cancelReason = req.errorMessage ?? "Flight randomness request failed.";
@@ -1125,7 +1182,7 @@ export class RoomManager {
       room.flightStartedAt = Date.now();
       room.flightStatusLabel = "Climbing";
       // Do NOT send exact deadlineAt to clients during IN_FLIGHT!
-      this.transition(room, "IN_FLIGHT", null);
+      this.transition(room, "IN_FLIGHT", null, room.flightStartedAt);
       this.emitter.emitRoomEvent(room.roomId, "flight:started", {
         startedAt: room.flightStartedAt,
         status: "Climbing",
@@ -1133,37 +1190,38 @@ export class RoomManager {
       this.broadcastState(room);
 
       // Update flavor status indicators without revealing exact remaining duration
-      this.schedule(room, Math.floor(durationMs * 0.25), () => {
+      this.schedule(room, 4_000, () => {
         if (room.phase === "IN_FLIGHT") {
           room.flightStatusLabel = "Cruising";
           this.broadcastState(room);
         }
       });
-      this.schedule(room, Math.floor(durationMs * 0.58), () => {
+      this.schedule(room, 8_000, () => {
         if (room.phase === "IN_FLIGHT") {
           room.flightStatusLabel = "Entering cloud layer";
           this.broadcastState(room);
         }
       });
-      this.schedule(room, Math.floor(durationMs * 0.8), () => {
+      this.schedule(room, 12_000, () => {
         if (room.phase === "IN_FLIGHT") {
-          room.flightStatusLabel = "Flight in progress";
+          room.flightStatusLabel = "Turbulence ahead";
           this.broadcastState(room);
         }
       });
 
-      this.schedule(room, durationMs, () => this.triggerMayday(roomId));
+      const end = room.flightStartedAt + durationMs;
+      this.schedule(room, Math.max(0, end - Date.now()), () => this.triggerMayday(roomId, end));
     });
   }
 
-  private async triggerMayday(roomId: string): Promise<void> {
+  private async triggerMayday(roomId: string, startedAt: number): Promise<void> {
     await this.locks.withLock(`room:${roomId}`, () => {
       const room = this.rooms.get(roomId);
       if (!room || room.phase !== "IN_FLIGHT") return;
 
       room.flightStatusLabel = "Emergency";
-      const deadline = Date.now() + this.timings.maydayDurationMs;
-      this.transition(room, "MAYDAY", deadline);
+      const deadline = startedAt + this.timings.maydayDurationMs;
+      this.transition(room, "MAYDAY", deadline, startedAt);
       this.emitter.emitRoomEvent(room.roomId, "flight:mayday", {
         startedAt: room.phaseStartedAt,
         deadlineAt: deadline,
@@ -1171,7 +1229,7 @@ export class RoomManager {
       this.pushSystemChat(room, "MAYDAY! MAYDAY! Severe turbulence detected — brace positions!");
       this.broadcastState(room);
 
-      this.schedule(room, this.timings.maydayDurationMs, () => this.triggerCrash(roomId));
+      this.schedule(room, Math.max(0, deadline - Date.now()), () => this.triggerCrash(roomId));
     });
   }
 
@@ -1181,8 +1239,9 @@ export class RoomManager {
       if (!room || room.phase !== "MAYDAY") return;
 
       room.flightStatusLabel = "Impact";
-      const deadline = Date.now() + this.timings.crashDurationMs;
-      this.transition(room, "CRASH", deadline);
+      const startedAt = room.phaseDeadlineAt ?? Date.now();
+      const deadline = startedAt + this.timings.crashDurationMs;
+      this.transition(room, "CRASH", deadline, startedAt);
       this.emitter.emitRoomEvent(room.roomId, "flight:crashed", {
         environment: room.cosmetics.crashEnvironment,
         startedAt: room.phaseStartedAt,
@@ -1190,7 +1249,7 @@ export class RoomManager {
       });
       this.broadcastState(room);
 
-      this.schedule(room, this.timings.crashDurationMs, () => this.requestWinners(roomId));
+      this.schedule(room, Math.max(0, deadline - Date.now()), () => this.requestWinners(roomId));
     });
   }
 
@@ -1356,18 +1415,9 @@ export class RoomManager {
       }
       // Hide flight duration and flight seed during active flight so duration isn't trivially spoiled via REST
       const bundle = this.buildVerificationBundle(active);
-      if (
-        active.phase === "TAKEOFF" ||
-        active.phase === "IN_FLIGHT" ||
-        active.phase === "MAYDAY" ||
-        active.phase === "CRASH"
-      ) {
-        bundle.flightDurationSec = null;
-        bundle.entropyRequests.FLIGHT_CONFIG = {
-          ...bundle.entropyRequests.FLIGHT_CONFIG,
-          seed: null,
-        };
-      }
+      bundle.flightDurationSec = null;
+      bundle.earliestWinnerRequestTime = null;
+      bundle.entropyRequests.FLIGHT_CONFIG.seed = null;
       return bundle;
     }
     return this.store.getVerificationBundle(flightId);

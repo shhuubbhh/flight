@@ -1,4 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
+import { swapInstructions } from "./SeatSwap";
 import { QRCodeSVG } from "qrcode.react";
 import { Plane, ShieldCheck, AlertTriangle, X } from "lucide-react";
 import type { RoomPassenger, RoomStateSnapshot } from "@flight404/game-types";
@@ -39,7 +40,7 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
             animate={{ y: 0, rotateX: 0, opacity: 1, scale: 1 }}
             exit={{ y: 60, opacity: 0, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 210, damping: 22 }}
-            className="w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl border border-lavender/40 bg-pearl text-midnight"
+            className="w-full max-w-xl rounded-2xl overflow-y-auto max-h-[90dvh] shadow-2xl border border-lavender/40 bg-pearl text-midnight"
           >
             {/* Header Strip */}
             <div className="bg-gradient-to-r from-midnight to-deep text-white px-6 py-4 flex items-center justify-between">
@@ -131,6 +132,11 @@ export function BoardingPassModal({ open, room, passenger, onClose }: BoardingPa
               </div>
             </div>
 
+            {(room.phase === "SEAT_ASSIGNMENT" || room.phase === "SEAT_EXCHANGE") && (
+              <p className="bg-violet-100 px-6 py-3 text-sm leading-relaxed text-violet-950">
+                {swapInstructions}
+              </p>
+            )}
             <div className="bg-slate-100 px-6 py-3 flex items-center justify-between text-xs text-slate-600">
               <span>
                 {passenger.originalSeat && passenger.currentSeat !== passenger.originalSeat

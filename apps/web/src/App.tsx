@@ -1,13 +1,11 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { inviteCode } from "./components/LobbyControls";
 import { Navbar } from "./components/Navbar";
 import { LandingPage } from "./pages/LandingPage";
 import { PlayPage } from "./pages/PlayPage";
 import { VerifyPage } from "./pages/VerifyPage";
-import {
-  HowToPlayPage,
-  SettingsPage,
-} from "./pages/HelpPages";
+import { HowToPlayPage, SettingsPage } from "./pages/HelpPages";
 import { API_URL, socketClient } from "./multiplayer/socketClient";
 import { useGameStore } from "./stores/useGameStore";
 import type { ServerConfigInfo } from "@flight404/game-types";
@@ -16,6 +14,7 @@ export function App() {
   const route = useGameStore((s) => s.route);
   const setRoute = useGameStore((s) => s.setRoute);
   const setServerConfig = useGameStore((s) => s.setServerConfig);
+  const phase = useGameStore((s) => s.room?.phase);
   const toasts = useGameStore((s) => s.toasts);
   const dismissToast = useGameStore((s) => s.dismissToast);
 
@@ -31,6 +30,8 @@ export function App() {
     const verifyId = params.get("verify");
     if (verifyId) {
       setRoute("verify", verifyId);
+    } else if (inviteCode()) {
+      setRoute("play");
     }
   }, [setRoute, setServerConfig]);
 
@@ -48,7 +49,9 @@ export function App() {
       </main>
 
       {/* Toasts */}
-      <div className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[calc(100vw-32px)] max-w-md pointer-events-none">
+      <div
+        className={`fixed ${route === "play" && (phase === "SEAT_EXCHANGE" || phase === "LOBBY") ? "top-[32dvh]" : "bottom-16 md:bottom-5"} left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[calc(100vw-32px)] max-w-md pointer-events-none`}
+      >
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.button

@@ -171,7 +171,7 @@ function DirectorRig(props: SceneProps) {
     myPlayerId,
     reducedMotion,
   } = props;
-  const { jet, ground, cutaway, world, state: frame, surface } = useDirector(props);
+  const { jet, ground, cutaway, world, windowRig, state: frame, surface } = useDirector(props);
   const { gl, scene, camera } = useThree();
   const cruising = mode === "inflight",
     airport = mode === "airport",
@@ -217,11 +217,11 @@ function DirectorRig(props: SceneProps) {
             enclosed={interior}
             pov={interior && cameraMode === "firstPerson"}
           />
-        ) : windowView ? (
-          <>
+        ) : windowView || (cruising && cameraMode === "auto") ? (
+          <group ref={windowRig} visible={false}>
             <AeroWing side={"ABC".includes(seat.slice(-1)) ? 1 : -1} passenger frame={frame} />
             <WindowTrim />
-          </>
+          </group>
         ) : cockpit ? (
           <FlightDeck />
         ) : null}

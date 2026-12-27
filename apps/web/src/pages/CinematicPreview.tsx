@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MAX_FLIGHT_DURATION_SEC } from "@flight404/game-types";
 import type { CameraMode, GamePhase, GraphicsPreset } from "@flight404/game-types";
 import { advance, practiceRoom } from "../game/practice";
 import { FlightScene3D, type SceneProps } from "../scenes/FlightScene3D";
@@ -11,10 +12,10 @@ import { CAMERA_MODES } from "./PlayPage";
 type Clip = [string, SceneProps["mode"], GamePhase, number, number, CameraMode?];
 const clips: Clip[] = [
   ["Airport lobby", "airport", "LOBBY", 0, 28],
-  ["Aircraft model", "inflight", "IN_FLIGHT", 0, 60, "front"],
+  ["Aircraft model", "inflight", "IN_FLIGHT", 0, MAX_FLIGHT_DURATION_SEC, "front"],
   ["Cabin", "cabin", "SEAT_EXCHANGE", 0, 30],
   ["Takeoff", "takeoff", "TAKEOFF", 0, departure],
-  ["Normal flight", "inflight", "IN_FLIGHT", 0, 60],
+  ["Normal flight", "inflight", "IN_FLIGHT", 0, MAX_FLIGHT_DURATION_SEC],
   ["Purple sunset", "hero", "LOBBY", 0, 30],
   ["Storm transformation", "mayday", "MAYDAY", 0, emergency],
   ["First lightning", "mayday", "MAYDAY", strikes[0] - 0.36, emergency],

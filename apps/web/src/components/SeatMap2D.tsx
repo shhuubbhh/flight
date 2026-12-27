@@ -43,7 +43,7 @@ export function SeatMap2D({
   }, [layout, rows]);
 
   return (
-    <div className="w-full max-w-md mx-auto hud-panel rounded-2xl p-4 overflow-y-auto max-h-[62vh]">
+    <div className="w-full max-w-md mx-auto hud-panel rounded-2xl p-4 overflow-y-auto max-h-full">
       <div className="text-center text-[10px] font-mono tracking-[0.22em] text-slate-400 uppercase mb-3">
         ▲ Cockpit Forward ▲
       </div>

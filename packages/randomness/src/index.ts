@@ -1,13 +1,20 @@
 /**
- * Flight 404 — Deterministic Verifiable Randomness Engine (v1)
+ * Flight 404 — Deterministic Verifiable Randomness Engine (v2)
  *
  * Strictly zero Math.random() calls anywhere in this package.
  * Uses keccak256 domain-separated hashing + rejection sampling
- * with exact parity to contracts/src/Flight404.sol (algorithm: flight404-keccak-v1).
+ * with exact parity to contracts/src/Flight404.sol (algorithm: flight404-keccak-v2).
  */
 import { encodeAbiParameters, encodePacked, keccak256, parseAbiParameters, type Hex } from "viem";
 
-export const ALGORITHM_VERSION = "flight404-keccak-v1";
+import {
+  ALGORITHM_VERSION,
+  LEGACY_ALGORITHM_VERSION,
+  MIN_FLIGHT_DURATION_SEC,
+  MAX_FLIGHT_DURATION_SEC,
+} from "@flight404/game-types";
+export { ALGORITHM_VERSION };
+// Retain the v1 hash domain so only the bounded duration draw changes.
 export const DOMAIN_TAG = "FLIGHT404_V1";
 
 export const PURPOSE_TAGS = {
@@ -196,10 +203,11 @@ export function assignSeatsDeterministic(params: {
 }
 
 /**
- * Deterministic flight duration (30–60s inclusive) and cosmetic environment from flightSeed.
+ * Deterministic flight duration (15–20s inclusive for v2) and cosmetic environment from flightSeed.
  * NEVER used for selecting winning seats.
  */
 export function deriveFlightConfiguration(params: {
+  algorithmVersion?: string;
   flightIdBytes32: Hex;
   flightSeed: Hex;
 }): {
@@ -209,13 +217,17 @@ export function deriveFlightConfiguration(params: {
   timeOfDay: TimeOfDay;
 } {
   const { flightIdBytes32, flightSeed } = params;
+  const version = params.algorithmVersion ?? ALGORITHM_VERSION;
+  if (version !== ALGORITHM_VERSION && version !== LEGACY_ALGORITHM_VERSION) throw new Error("Unsupported flight algorithm");
   const durationSampler = createUniformSampler(PURPOSE_TAGS.FLIGHT_DURATION, flightIdBytes32, flightSeed);
   const envSampler = createUniformSampler(PURPOSE_TAGS.CRASH_ENV, flightIdBytes32, flightSeed);
   const weatherSampler = createUniformSampler(PURPOSE_TAGS.WEATHER, flightIdBytes32, flightSeed);
   const timeSampler = createUniformSampler(PURPOSE_TAGS.TIME_OF_DAY, flightIdBytes32, flightSeed);
 
   return {
-    flightDurationSec: 30 + durationSampler(31), // [30, 60]
+    flightDurationSec: version === LEGACY_ALGORITHM_VERSION
+      ? 30 + durationSampler(31)
+      : MIN_FLIGHT_DURATION_SEC + durationSampler(MAX_FLIGHT_DURATION_SEC - MIN_FLIGHT_DURATION_SEC + 1),
     crashEnvironment: CRASH_ENVIRONMENTS[envSampler(CRASH_ENVIRONMENTS.length)],
     weather: WEATHER_MODES[weatherSampler(WEATHER_MODES.length)],
     timeOfDay: TIME_OF_DAY_MODES[timeSampler(TIME_OF_DAY_MODES.length)],
@@ -273,6 +285,7 @@ export function selectWinnersDeterministic(params: {
 }
 
 export interface IndependentVerificationInput {
+  algorithmVersion?: string;
   flightId: string;
   capacity: number;
   survivorCount: number;
@@ -374,18 +387,21 @@ export function verifyFlightOutcome(input: IndependentVerificationInput): Indepe
   // 4. Flight duration & crash environment reproduction
   let recomputedDuration: number | null = null;
   let recomputedEnv: CrashEnvironment | null = null;
-  if (input.flightSeed) {
+  const version = input.algorithmVersion ?? ALGORITHM_VERSION;
+  const supported = version === ALGORITHM_VERSION || version === LEGACY_ALGORITHM_VERSION;
+  const durationLabel =
+    version === LEGACY_ALGORITHM_VERSION ? "Flight Duration (30–60s)" : "Flight Duration (15–20s)";
+  if (input.flightSeed && supported) {
     const cfg = deriveFlightConfiguration({
       flightIdBytes32,
       flightSeed: input.flightSeed,
+      algorithmVersion: version,
     });
     recomputedDuration = cfg.flightDurationSec;
     recomputedEnv = cfg.crashEnvironment;
     checks.push({
-      name: "Flight Duration (30–60s)",
+      name: durationLabel,
       passed:
-        cfg.flightDurationSec >= 30 &&
-        cfg.flightDurationSec <= 60 &&
         input.recordedFlightDurationSec === cfg.flightDurationSec &&
         input.recordedCrashEnvironment === cfg.crashEnvironment,
       expected: `${input.recordedFlightDurationSec ?? "?"}s / ${input.recordedCrashEnvironment ?? "?"}`,
@@ -393,10 +409,10 @@ export function verifyFlightOutcome(input: IndependentVerificationInput): Indepe
     });
   } else {
     checks.push({
-      name: "Flight Duration (30–60s)",
+      name: durationLabel,
       passed: false,
-      expected: "flight seed present",
-      computed: "missing",
+      expected: supported ? "flight seed present" : "supported algorithm version",
+      computed: supported ? "missing" : version,
     });
   }
 
@@ -431,7 +447,7 @@ export function verifyFlightOutcome(input: IndependentVerificationInput): Indepe
 
   return {
     verified: checks.every((c) => c.passed),
-    algorithmVersion: ALGORITHM_VERSION,
+    algorithmVersion: version,
     checks,
     recomputedInitialSeats,
     recomputedFlightDurationSec: recomputedDuration,

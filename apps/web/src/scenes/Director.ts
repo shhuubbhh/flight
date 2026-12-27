@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import { type SceneProps } from "./FlightScene3D";
 import { seatRow, seatColumn } from "../aircraft/CabinInterior";
-import { contact, departure, ease, elapsed, flash, frame, clamp } from "./timeline";
+import { autoFlightShot, contact, departure, ease, elapsed, flash, frame, clamp } from "./timeline";
 
 const path = new T.CatmullRomCurve3(
   [
@@ -31,7 +31,6 @@ const shots: Record<string, number[]> = {
   wing: [-1.94, 2.3, 18, 54],
   distant: [3.84, 10, 53, 38],
 };
-const sequence = ["wide", "chase", "side", "front", "low", "side", "chase", "distant", "wide", "side"];
 export function useDirector(props: SceneProps) {
   const {
     mode,
@@ -50,6 +49,7 @@ export function useDirector(props: SceneProps) {
     ground = useRef<T.Group>(null),
     cutaway = useRef<T.Group>(null),
     world = useRef<T.Group>(null);
+  const windowRig = useRef<T.Group>(null);
   const state = useMemo(frame, []);
   const { size } = useThree();
   const seat = passengers.find((p) => p.id === myPlayerId)?.currentSeat ?? "1C";
@@ -84,7 +84,8 @@ export function useDirector(props: SceneProps) {
     s.progress = mode === "takeoff" ? clamp(t / departure) : 0;
     const p = s.progress;
     s.roll = 198 * Math.max(0, p - 0.18) ** 2;
-    s.storm = mode === "crash" ? 1 : mode === "mayday" ? ease(0, 1.44, t) : 0;
+    const tension = mode === "inflight" ? ease(12, 19, t) : 0;
+    s.storm = mode === "crash" ? 1 : mode === "mayday" ? 0.18 + 0.82 * ease(0, 1.44, t) : tension * 0.26;
     s.flash = s.noFlash
       ? 0
       : mode === "mayday"
@@ -119,7 +120,17 @@ export function useDirector(props: SceneProps) {
     const insert = mode === "mayday" && !s.gentle && !s.noFlash && t > 1.87 && t < 2.74;
     if (cutaway.current) cutaway.current.visible = insert;
     if (world.current) world.current.visible = !insert;
+    const auto = cameraMode === "auto" && !still && !preview?.orbit;
+    const flightShot = auto ? autoFlightShot(t) : cameraMode;
     const jetObj = jet.current;
+    if (windowRig.current) windowRig.current.visible = flightShot === "window";
+    if (jetObj)
+      jetObj.visible =
+        mode !== "inflight" ||
+        (flightShot !== "window" &&
+          flightShot !== "firstPerson" &&
+          flightShot !== "cabin" &&
+          flightShot !== "cockpit");
     jetObj?.position.set(0, 0, 0);
     let fov = 45,
       viewX = 0,
@@ -169,9 +180,10 @@ export function useDirector(props: SceneProps) {
         aim.set(0.14 * Math.sin(a * 0.3), 1.16, -rows * 0.725);
         fov = 71;
       }
-    } else if (mode === "inflight" && cameraMode === "window") {
+    } else if (mode === "inflight" && flightShot === "window") {
+      shot = "window";
       const side = seatColumn(seat) < 0 ? 1 : -1;
-      position.set(side * 1.1, 0.68, 2.9);
+      position.set(side * 1.1, 0.68 + 0.03 * Math.sin(a * 1.6), 2.9);
       aim.set(side * 7, -0.36, -0.8);
       fov = 54;
     } else if (mode === "inflight" && cameraMode === "cockpit") {
@@ -209,6 +221,7 @@ export function useDirector(props: SceneProps) {
       }
     } else if (mode === "inflight") {
       path.getPoint((a % 64) / 64, point);
+      point.z += tension * (0.06 + 0.024 * Math.sin(a * 3.3));
       aim.set(point.x, point.y, 0);
       jetObj?.position.copy(aim);
       attitude.set(-0.031 + 0.018 * Math.sin(a * 0.46) + 0.004 * Math.sin(a * 3.2), point.z * 0.48, point.z);
@@ -221,11 +234,24 @@ export function useDirector(props: SceneProps) {
         aim.add(point);
         fov = 44;
       } else {
-        const auto = cameraMode === "auto",
-          idx = Math.floor(a / 6.4) % sequence.length;
-        const v = shots[auto ? sequence[idx] : cameraMode] ?? shots.wide,
-          w = auto ? shots[sequence[(idx + 1) % sequence.length]] : v;
-        const k = ease(3.5, 6.4, a % 6.4),
+        // Cut into the passenger set and back out, orbit between exterior views.
+        const v = shots[flightShot] ?? shots.wide;
+        const w = !auto
+          ? v
+          : flightShot === "front"
+            ? shots.side
+            : flightShot === "wide"
+              ? shots.chase
+              : flightShot === "chase"
+                ? shots.low
+                : v;
+        const k = !auto
+            ? 0
+            : flightShot === "front"
+              ? ease(1.6, 4, a)
+              : flightShot === "wide"
+                ? ease(10, 12, a)
+                : tension * 0.43,
           angle = T.MathUtils.lerp(v[0], w[0], k) + 0.11 * Math.sin(a * 0.37);
         const rad = T.MathUtils.lerp(v[2], w[2], k) * fit;
         position
@@ -306,5 +332,5 @@ export function useDirector(props: SceneProps) {
       size.height,
     );
   }, -3);
-  return { jet, ground, cutaway, world, state, surface };
+  return { jet, ground, cutaway, world, windowRig, state, surface };
 }

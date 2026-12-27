@@ -60,6 +60,8 @@ Verified official Pyth Entropy V2 deployment on Base Sepolia (`chainId: 84532`):
 - **Default Callback Gas Limit:** `500,000`
 - **Reveal Delay:** `1 block`
 
+New flights require the **v2 Flight404 game contract** for uniform 15–20 second cruises. An existing v1 game contract enforces 30–60 seconds. Read the [migration steps](docs/architecture.md#upgrading-existing-rooms-and-records) before switching a running service. Historical verification uses the stored version and original contract address.
+
 ### 1. Deploy `Flight404.sol` with Foundry
 
 ```bash
@@ -97,7 +99,7 @@ RELAYER_PRIVATE_KEY=0x<dedicated_relayer_key_never_commit>
 ```
 
 ### 4. Apply Supabase Database Migration
-Run `apps/server/src/database/migrations/001_init.sql` in the Supabase SQL Editor or via `psql $DATABASE_URL -f apps/server/src/database/migrations/001_init.sql`.
+Use `apps/server/src/database/migrations/001_init.sql` for a new database. For an existing v1 database, run `psql $DATABASE_URL -f apps/server/src/database/migrations/002_duration_v2.sql` before starting v2 rooms.
 
 ### 5. Deploy Services
 - **Frontend (`apps/web`)**: Deploy to Vercel (build command `npm run build --workspace=@flight404/web`, output `apps/web/dist`). Set `VITE_API_URL` and `VITE_WS_URL` to your backend URL.
@@ -117,6 +119,6 @@ Run `apps/server/src/database/migrations/001_init.sql` in the Supabase SQL Edito
 
 ## Testing Summary
 
-- `npm test`: Runs deterministic randomness unit tests (`@flight404/randomness`) and full authoritative server integration tests (FSM lifecycle, concurrent swap conflict invalidation, disconnect eligibility, reconnection, duplicate Entropy callback rejection, failure cancellation without fake seeds, room isolation).
-- `npm run test:fairness`: Runs a 10,000-flight statistical chi-square simulation confirming uniform survival probability across window, middle, and aisle seats and duration bounds `[30s, 60s]`.
-- `contracts/test/Flight404.t.sol`: Foundry unit & fuzz tests covering authorization, duplicate callbacks, timeout cancellation, and invalid configuration rejection.
+- `npm test`: Runs deterministic randomness unit tests (`@flight404/randomness`) and full authoritative server integration tests (FSM lifecycle, host removal, blocked rejoin, consent and swap conflicts, disconnect eligibility, reconnection, duplicate Entropy callback rejection, failure cancellation without fake seeds, room isolation).
+- `npm run test:fairness`: Runs a 10,000-flight statistical chi-square simulation checking seat survival rates and all six duration buckets from 15 through 20 seconds.
+- `contracts/test/Flight404.t.sol`: Foundry unit & fuzz tests covering authorization, duplicate callbacks, v2 duration, earliest winner time, timeout cancellation, and invalid configuration rejection.

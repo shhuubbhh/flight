@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  autoFlightShot,
   callout,
   contact,
   descent,
@@ -10,6 +11,22 @@ import {
   random,
   strikes,
 } from "../src/scenes/timeline";
+
+test("the camera sequence uses fixed cues for all six possible endpoints", () => {
+  assert.deepEqual([0, 4, 6.25, 8, 12, 15, 16, 17, 18, 19, 20].map(autoFlightShot), [
+    "front",
+    "side",
+    "window",
+    "wide",
+    "chase",
+    "chase",
+    "chase",
+    "chase",
+    "chase",
+    "chase",
+    "chase",
+  ]);
+});
 
 test("clients with clock skew and skipped frames agree on both strikes and water contact", () => {
   const serverStart = 1234567000;

@@ -17,6 +17,7 @@
     "test:fairness": "node dist/fairness.sim.js"
   },
   "dependencies": {
+    "@flight404/game-types": "1.0.0",
     "viem": "^2.23.0"
   },
   "devDependencies": {

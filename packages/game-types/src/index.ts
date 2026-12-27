@@ -13,9 +13,11 @@ export const TAKEOFF_DURATION_MS = 10_000;
 export const MAYDAY_DURATION_MS = 4_500;
 export const CRASH_DURATION_MS = 7_000;
 export const RESULTS_REVEAL_DURATION_MS = 12_000;
-export const MIN_FLIGHT_DURATION_SEC = 30;
-export const MAX_FLIGHT_DURATION_SEC = 60;
-export const ALGORITHM_VERSION = "flight404-keccak-v1";
+export const MIN_FLIGHT_DURATION_SEC = 15;
+export const MAX_FLIGHT_DURATION_SEC = 20;
+export const LEGACY_ALGORITHM_VERSION = "flight404-keccak-v1";
+export const ALGORITHM_VERSION = "flight404-keccak-v2";
+export const REMOVAL_MESSAGE = "You have been removed from the flight by the host.";
 
 export type GamePhase =
   | "LOBBY"
@@ -93,6 +95,7 @@ export type FlightStatusLabel =
   | "Cruising"
   | "Entering cloud layer"
   | "Flight in progress"
+  | "Turbulence ahead"
   | "Emergency"
   | "Impact"
   | "Locating survivors";

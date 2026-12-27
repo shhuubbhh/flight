@@ -56,9 +56,38 @@ contract Flight404Test is Test {
         for (uint16 i = 0; i < 6; i++) badSeats[i] = i;
         vm.expectRevert(Flight404.SeatMappingMismatch.selector);
         game.finalizeSeatAssignment(flightId, roster, badSeats);
+
+        // Reference vector shared with the TypeScript deterministic sampler.
+        uint16[6] memory expected = [uint16(7), 0, 3, 8, 11, 9];
+        uint16[] memory seats = new uint16[](6);
+        for (uint256 i = 0; i < 6; i++) seats[i] = expected[i];
+        game.finalizeSeatAssignment(flightId, roster, seats);
+        for (uint256 i = 0; i < 6; i++) {
+            for (uint256 j = i + 1; j < 6; j++) {
+                if (seats[i] > seats[j]) {
+                    (seats[i], seats[j]) = (seats[j], seats[i]);
+                    (roster[i], roster[j]) = (roster[j], roster[i]);
+                }
+            }
+        }
+        vm.startPrank(relayer);
+        game.commitFinalSeatMapping(flightId, roster, seats);
+        uint64 flightSeq = game.requestFlightRandomness{ value: fee }(flightId);
+        vm.stopPrank();
+        mockEntropy.fulfill(flightSeq, bytes32(uint256(0x2222)));
+        game.finalizeFlightConfiguration(flightId, 10);
+
+        Flight404.FlightRecord memory rec = game.getFlight(flightId);
+        assertEq(rec.flightDurationSec, 15);
+        assertEq(rec.earliestWinnerRequestTime, block.timestamp + 25);
+        vm.prank(relayer);
+        vm.expectRevert(abi.encodeWithSelector(
+            Flight404.TooEarlyForWinners.selector, uint64(block.timestamp), rec.earliestWinnerRequestTime
+        ));
+        game.requestWinnerRandomness{ value: fee }(flightId);
     }
 
-    function test_WinnerRequestBlockedBeforeEarliestTime() public {
+    function test_UnauthorizedCreation() public {
         uint256 fee = mockEntropy.getFeeV2();
         bytes32[] memory roster = _makeRoster(6);
 

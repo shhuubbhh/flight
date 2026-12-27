@@ -320,6 +320,14 @@ export class DataStore {
     return this.localDb.verificationBundles[flightId] ?? null;
   }
 
+  async getArchivedBundle(flightId: string): Promise<VerificationBundle | null> {
+    if (!this.pool) return null;
+    const result = await this.pool.query<{ verification_bundle: VerificationBundle }>(
+      "SELECT verification_bundle FROM flights WHERE id = $1", [flightId]
+    );
+    return result.rows[0]?.verification_bundle ?? null;
+  }
+
   saveVerificationBundle(bundle: VerificationBundle): void {
     this.localDb.verificationBundles[bundle.flightId] = bundle;
     this.saveLocal();

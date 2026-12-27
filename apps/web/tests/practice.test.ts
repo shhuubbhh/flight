@@ -18,6 +18,7 @@ test("practice swaps are local and stop when seats lock", () => {
     room = advance(room);
     assert.equal(room.phase, phase);
   }
+  assert.ok(room.revealedFlightDurationSec! >= 15 && room.revealedFlightDurationSec! <= 20);
   assert.equal(room.results[0].finalSeat, target);
   assert.equal(room.results.filter((r) => r.survived).length, 3);
   assert.equal(new Set(room.winningSeats).size, 3);

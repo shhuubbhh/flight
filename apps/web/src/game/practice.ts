@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   CRASH_DURATION_MS,
+  MIN_FLIGHT_DURATION_SEC,
+  MAX_FLIGHT_DURATION_SEC,
   MAYDAY_DURATION_MS,
   TAKEOFF_DURATION_MS,
   SEAT_EXCHANGE_DURATION_MS,
@@ -91,7 +93,17 @@ export function practiceRoom(): RoomStateSnapshot {
 }
 
 // This simulation never enters the socket store or creates verification records.
-export function advance(room: RoomStateSnapshot): RoomStateSnapshot {
+type PracticeState = RoomStateSnapshot & { practiceSeconds?: number };
+
+function practiceDuration() {
+  const span = MAX_FLIGHT_DURATION_SEC - MIN_FLIGHT_DURATION_SEC + 1;
+  const byte = new Uint8Array(1);
+  do {
+    crypto.getRandomValues(byte);
+  } while (byte[0] >= 256 - (256 % span));
+  return MIN_FLIGHT_DURATION_SEC + (byte[0] % span);
+}
+export function advance(room: PracticeState): PracticeState {
   const now = Date.now();
   const next = (phase: GamePhase, status: FlightStatusLabel, ms?: number): RoomStateSnapshot => ({
     ...room,
@@ -118,7 +130,7 @@ export function advance(room: RoomStateSnapshot): RoomStateSnapshot {
         passengers: room.passengers.map((p) => ({ ...p, finalSeat: p.currentSeat })),
       };
     case "TAKEOFF":
-      return { ...next("IN_FLIGHT", "Cruising", 30000), flightStartedAt: now };
+      return { ...next("IN_FLIGHT", "Cruising"), practiceSeconds: practiceDuration(), flightStartedAt: now };
     case "IN_FLIGHT":
       return next("MAYDAY", "Emergency", MAYDAY_DURATION_MS);
     case "MAYDAY":
@@ -133,7 +145,7 @@ export function advance(room: RoomStateSnapshot): RoomStateSnapshot {
         ...next("RESULTS", "Impact"),
         winningSeats,
         passengers,
-        revealedFlightDurationSec: 30,
+        revealedFlightDurationSec: room.practiceSeconds ?? null,
         results: passengers.map((p) => {
           const originalSeatSurvived = winningSeats.includes(p.originalSeat!);
           return {
@@ -155,8 +167,11 @@ export function advance(room: RoomStateSnapshot): RoomStateSnapshot {
 }
 
 export function usePractice(enabled: boolean) {
-  const [room, setRoom] = useState(() => (enabled ? practiceRoom() : null));
-  const deadline = room?.phaseDeadlineAt;
+  const [room, setRoom] = useState<PracticeState | null>(() => (enabled ? practiceRoom() : null));
+  const deadline =
+    room?.phase === "IN_FLIGHT" && room.practiceSeconds
+      ? room.phaseStartedAt + room.practiceSeconds * 1000
+      : room?.phaseDeadlineAt;
   useEffect(() => {
     if (!deadline) return;
     const id = window.setTimeout(() => setRoom((r) => r && advance(r)), Math.max(0, deadline - Date.now()));
