@@ -3,28 +3,48 @@ import { useFrame } from "@react-three/fiber";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { GraphicsPreset } from "@flight404/game-types";
-import { strikes, random, ease, type Frame } from "./timeline";
+import { distantStrike, strikes, random, ease, type Frame } from "./timeline";
 import { noise } from "./Atmosphere";
 
 function lightning(seed: number, index: number, quality: GraphicsPreset) {
   const next = random(seed + index * 771);
   const parts: T.BufferGeometry[] = [];
   function branch(start: T.Vector3, delta: T.Vector3, width: number, depth: number) {
-    const count = depth ? 12 : 69;
+    const count = depth ? 9 : index === 1 ? 53 : 47;
     const trail = [start];
     for (let i = 1; i <= count; i++) {
       const point = start.clone().addScaledVector(delta, i / count);
-      const scale = Math.min(i / 4, 1) * (depth ? 0.42 : 1);
-      point.x += scale * ((next() - 0.5) * 1.58 + Math.sin(i * 0.48) * 1.11);
-      point.z += scale * (next() - 0.5) * 1.99;
+      const u = i / count;
+      const scale = Math.min(i * 0.65, 1) * (depth ? 0.37 : 1);
+      point.x +=
+        scale * ((next() - 0.5) * 1.5 + Math.sin(i * 0.51 + index) * 0.67 + Math.sin(u * 11) * 1.22);
+      point.y += scale * (next() - 0.5) * 0.62;
+      point.z += scale * ((next() - 0.5) * 1.37 + Math.sin(u * 17 + index) * 1.08);
       trail.push(point);
     }
-    const path = new T.CatmullRomCurve3(trail, false, "catmullrom", 0.22);
-    parts.push(new T.TubeGeometry(path, count * 3, width, 6, false));
+    const path = new T.CatmullRomCurve3(trail, false, "catmullrom", 0.08);
+    const tube = new T.TubeGeometry(path, count * 3, width, 6, false);
+    const vertices = tube.attributes.position;
+    const taper = [];
+    const normal = new T.Vector3(),
+      point = new T.Vector3();
+    for (let j = 0; j < vertices.count; j++) {
+      const u = tube.attributes.uv.getX(j);
+      const gain = (depth ? 1 - u * 0.985 : 0.93 + 0.26 * Math.sin(u * 63 + index)) * (depth ? 0.61 : 1);
+      normal.fromBufferAttribute(tube.attributes.normal, j);
+      point.fromBufferAttribute(vertices, j).addScaledVector(normal, width * (gain - 1));
+      vertices.setXYZ(j, point.x, point.y, point.z);
+      taper.push(gain);
+    }
+    tube.setAttribute("taper", new T.Float32BufferAttribute(taper, 1));
+    parts.push(tube);
     if (depth < (quality === "HIGH" ? 2 : 1)) {
-      const n = depth ? 2 : quality === "LOW" ? 5 : 10;
+      const n = depth ? 2 : quality === "LOW" ? 6 : index === 1 ? 16 : 11;
       for (let j = 0; j < n; j++) {
-        const offset = 1 + Math.floor(next() * (count - 1));
+        const offset = Math.min(
+          count - 1,
+          1 + Math.floor((depth ? next() : Math.pow(next(), 1.55)) * (count - 1)),
+        );
         branch(
           trail[offset],
           new T.Vector3((next() - 0.5) * 10, -1 - next() * 4, (next() - 0.5) * 7).multiplyScalar(
@@ -38,8 +58,8 @@ function lightning(seed: number, index: number, quality: GraphicsPreset) {
   }
   branch(
     new T.Vector3(),
-    new T.Vector3(index === 0 ? 8 : -11, 24, index === 0 ? -4 : 3),
-    index === 0 ? 0.03 : 0.039,
+    new T.Vector3(index === 0 ? 5 : -9, 24, index === 0 ? -4 : 3),
+    index === 0 ? 0.043 : 0.062,
     0,
   );
   return mergeGeometries(parts);
@@ -75,11 +95,11 @@ function Bolt({
   }, [seed, index]);
   const arcGeometry = useParticles(sparks);
   useFrame(() => {
-    const age = frame.seconds - (index < 2 ? strikes[index] : 2.1);
+    const age = frame.seconds - (index < 2 ? strikes[index] : distantStrike);
     const a = frame.noFlash ? 0.32 : 1;
     group.current!.visible = age >= 0 && age < 1.05;
     uniforms.energy.value =
-      (frame.noFlash ? ease(0, 0.24, age) : 1) *
+      (frame.noFlash ? ease(0, 0.24, age) : 0.82 + 0.18 * Math.cos(age * (index ? 64 : 52))) *
       a *
       (1 - ease(0.06, frame.noFlash ? 0.9 : index === 0 ? 0.44 : 0.56, age));
 
@@ -89,7 +109,7 @@ function Bolt({
   return (
     <group
       ref={group}
-      position={index === 0 ? [0, 1.05, 2.86] : index === 1 ? [-3.98, -0.1, -0.25] : [-29, -4, 20]}
+      position={index === 0 ? [0, 1.195, 2.86] : index === 1 ? [-4.12, -0.21, -0.28] : [-29, -4, 20]}
     >
       {[0, 1, 2].map((i) => (
         <mesh key={i} geometry={shape} renderOrder={3 + i} frustumCulled={false}>
@@ -98,8 +118,8 @@ function Bolt({
             depthWrite={false}
             blending={T.AdditiveBlending}
             uniforms={uniforms}
-            vertexShader={`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+normal*${[0.245, 0.083, 0][i].toFixed(3)},1.);}`}
-            fragmentShader={`uniform float energy;void main(){gl_FragColor=vec4(${[".33,.09,.98,.086", ".55,.26,1.,.49", "1.,.96,1.,1."][i]});gl_FragColor.a*=energy;
+            vertexShader={`attribute float taper;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+normal*taper*${[0.47, 0.128, 0][i].toFixed(3)},1.);}`}
+            fragmentShader={`uniform float energy;void main(){gl_FragColor=vec4(${[".33,.09,.98,.065", ".55,.26,1.,.49", "1.,.96,1.,1."][i]});gl_FragColor.a*=energy;
  #include <colorspace_fragment>
  }`}
           />
@@ -156,8 +176,9 @@ export function Storm({
   const rainGeometry = useParticles(rainfall);
   useFrame(() => {
     weather.current!.visible = !frame.still && frame.storm > 0.04 && frame.impact < 0.5;
-    uniforms.time.value = frame.seconds;
-    uniforms.strength.value = frame.storm * (1 - ease(-0.15, 0.49, frame.impact)) * (frame.gentle ? 0.21 : 1);
+    uniforms.time.value = frame.clock;
+    uniforms.strength.value =
+      frame.storm * (1 - ease(-0.15, 0.49, frame.impact)) * (frame.gentle ? 0.21 : 1);
   });
   return (
     <>

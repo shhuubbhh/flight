@@ -37,11 +37,14 @@ export function Optics({ frame, engine }: { frame: Frame; engine: boolean }) {
     effect.uniforms.get("velocity")!.value = frame.still
       ? 0
       : p > 0
-        ? p
+        ? p * (1 - T.MathUtils.smoothstep(p, 0.75, 1))
         : frame.storm * (frame.impact < 0 ? 0.48 : 0);
-    effect.uniforms.get("heat")!.value = !frame.still && p > 0.38 && p < 0.76 ? 1 : 0;
-    effect.uniforms.get("closeup")!.value = engine || (p > 0.195 && p < 0.382) ? 1 : 0;
-    effect.uniforms.get("elapsed")!.value = frame.seconds;
+    effect.uniforms.get("heat")!.value =
+      !frame.still && p > 0.3
+        ? T.MathUtils.smoothstep(p, 0.3, 0.45) * (1 - T.MathUtils.smoothstep(p, 0.64, 0.84))
+        : 0;
+    effect.uniforms.get("closeup")!.value = engine ? 1 : 0;
+    effect.uniforms.get("elapsed")!.value = frame.clock;
   });
   return (
     <EffectComposer multisampling={Math.min(2, gl.capabilities.maxSamples)} enableNormalPass={false}>

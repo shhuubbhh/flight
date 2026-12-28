@@ -15,6 +15,7 @@ interface CabinInteriorProps {
   selectedSeat: string | null;
   winningSeats: string[];
   revealMode?: boolean;
+  active?: boolean;
   enclosed?: boolean;
   pov?: boolean;
   reaction?: Frame;
@@ -163,6 +164,7 @@ export function CabinInterior({
   selectedSeat,
   winningSeats,
   revealMode,
+  active = true,
   onSelectSeat,
   enclosed,
   pov,
@@ -287,7 +289,7 @@ export function CabinInterior({
         color={(s) => ["#f1c499", "#925c42", "#ce9068"][s.person!.displayName.length % 3]}
       />
       <Batch geometry={hair} reaction={reaction} list={occupied} color={() => "#2e2130"} />
-      {!enclosed && (
+      {active && !enclosed && (
         <>
           <Batch
             geometry={hit}

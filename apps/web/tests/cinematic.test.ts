@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  autoFlightShot,
+  showcase,
+  cruiseLength,
+  distantStrike,
   callout,
   contact,
   descent,
@@ -12,20 +14,20 @@ import {
   strikes,
 } from "../src/scenes/timeline";
 
-test("the camera sequence uses fixed cues for all six possible endpoints", () => {
-  assert.deepEqual([0, 4, 6.25, 8, 12, 15, 16, 17, 18, 19, 20].map(autoFlightShot), [
-    "front",
-    "side",
-    "window",
-    "wide",
-    "chase",
-    "chase",
-    "chase",
-    "chase",
-    "chase",
-    "chase",
-    "chase",
-  ]);
+test("showcase covers both sides by the earliest private endpoint and retimes known previews", () => {
+  for (let seconds = 15; seconds <= 20; seconds++) {
+    assert.equal(showcase(0, seconds), 0);
+    assert.equal(showcase(seconds * 0.5, seconds), 0.5);
+    assert.equal(showcase(seconds, seconds), 1);
+    assert.equal(showcase(seconds), 1);
+    const start = 1234567000;
+    for (const offset of [0, emergency, emergency + descent]) {
+      assert.equal(cruiseLength(start + (seconds + offset) * 1000, start, offset), seconds);
+    }
+  }
+  assert.equal(showcase(-1), 0);
+  assert.equal(showcase(7.5), 0.5);
+  assert.ok(distantStrike + 0.49 < contact);
 });
 
 test("clients with clock skew and skipped frames agree on both strikes and water contact", () => {

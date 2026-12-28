@@ -107,6 +107,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
   const [createPrivate, setCreatePrivate] = useState(false);
   const [createCapacity, setCreateCapacity] = useState<AircraftCapacity>(36);
   const [createSurvivors, setCreateSurvivors] = useState(3);
+  const [inspect, setInspect] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const selectSeat = useCallback(
@@ -490,6 +491,7 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
       {webglSupported && !(room.phase === "SEAT_EXCHANGE" && seatMapViewMode === "2d") && !skipCinematic ? (
         <div className={exchange ? "relative flex-1 min-h-0 isolate" : "absolute inset-0 isolate"}>
           <FlightScene3D
+            inspect={inspect && room.phase === "LOBBY"}
             mode={sceneMode}
             phase={room.phase}
             phaseStartedAt={room.phaseStartedAt - (practice ? 0 : clockOffsetMs)}
@@ -582,6 +584,16 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
           </div>
 
           <div className="flex items-center gap-1.5 pointer-events-auto">
+            {room.phase === "LOBBY" && webglSupported && (
+              <button
+                type="button"
+                className="hud-panel rounded-lg px-3 py-2 text-xs"
+                aria-pressed={inspect}
+                onClick={() => setInspect(!inspect)}
+              >
+                {inspect ? "Lounge" : "Orbit aircraft"}
+              </button>
+            )}
             {myPlayer?.currentSeat && (
               <button
                 type="button"
@@ -598,7 +610,11 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
                 onClick={() => setSeatMapViewMode(seatMapViewMode === "3d" ? "2d" : "3d")}
                 className="hud-panel rounded-lg px-2.5 py-2 text-xs flex items-center gap-1.5 hover:bg-white/10"
               >
-                {seatMapViewMode === "3d" ? <Map className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
+                {seatMapViewMode === "3d" ? (
+                  <Map className="w-3.5 h-3.5" />
+                ) : (
+                  <Box className="w-3.5 h-3.5" />
+                )}
                 <span className="inline">{seatMapViewMode === "3d" ? "2D Map" : "3D Cabin"}</span>
               </button>
             )}
@@ -785,7 +801,11 @@ export function PlayPage({ practice = false }: { practice?: boolean }) {
             <p className="text-sm text-slate-300">
               {room.cancelReason ?? "Entropy request did not complete."}
             </p>
-            <button type="button" onClick={leave} className="px-5 py-2.5 rounded-xl hud-btn-primary text-xs">
+            <button
+              type="button"
+              onClick={leave}
+              className="px-5 py-2.5 rounded-xl hud-btn-primary text-xs"
+            >
               Return to Terminal
             </button>
           </div>

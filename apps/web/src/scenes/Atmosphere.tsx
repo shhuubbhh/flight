@@ -35,7 +35,7 @@ vec3 skyLight(vec3 d){
  float glow=exp(-a*4.1)+1.5*exp(-a*14.);
  col+=mix(vec3(1.5,.58,.2),vec3(.25,.19,.59),night)*(glow+4.*(1.-smoothstep(.032,.035,a)));
  vec3 dark=mix(vec3(.089,.045,.151),vec3(.018,.007,.052),smoothstep(0.,.42,h));
- return mix(col,dark,storm)+flash*vec3(.23,.15,.42)*(.22+glow);
+ return mix(col,dark,storm);
 }
 float fnoise(vec2 p){
  return dot(vec4(texture2D(tile,p).r,texture2D(tile,p*2.16+.21).r,texture2D(tile,p*4.59+.4).r,texture2D(tile,p*9.7+.67).r),vec4(.54,.265,.13,.065));
@@ -44,7 +44,7 @@ float fnoise(vec2 p){
 const sky =
   `
 varying vec3 ray;
-uniform float travel,seconds,airport,veil;
+uniform float travel,seconds,airport,veil; uniform vec3 burst;
 ` +
   skyFunctions +
   `
@@ -63,91 +63,66 @@ float weather(vec3 p){
  f+=volume(p)*.135;
  return f+volume(p*2.1)*.065;
 }
+// Broad cumulus banks with a turbulent erosion layer. Evaluate the field in
+// world space, retaining a clearer corridor immediately around the aircraft.
+float densityAt(vec3 p){
+ float coverage=volume(p*.085+vec3(21.7,41.4,3.1));
+ float detail=weather(p*.248+vec3(8.,19.,31.));
+ float lower=(p.y+16.)/13.;
+ float upper=(p.y-17.+storm*5.)/10.;
+ float envelope=min(lower*lower+(airport*2.),upper*upper+.16*(1.-storm));
+ return max(0.,coverage*.48+detail*.59-.476-.254*envelope+.070*storm);
+}
 void main(){
  vec3 d=normalize(ray);
- float h=abs(d.y),sun=length(d-sunlight);
+ float sun=length(d-sunlight);
  vec3 col=skyLight(d);
- vec2 drift=vec2(seconds*.00028,travel*.000073);
- vec2 uv=d.xz/(h+.08)*.021+drift;
- float n=fnoise(uv);
- float cirrus=fnoise(uv*vec2(1.3,3.3)+.2);
- float amount=smoothstep(.4,.69,n*.78+cirrus*.22+storm*.12)*smoothstep(.006,.105,h);
- vec3 silver=mix(vec3(1.,.736,.67),vec3(.51,.294,.7),night);
- vec3 shadow=mix(vec3(.172,.073,.281),vec3(.041,.021,.113),storm);
- vec3 lit=mix(silver,vec3(.148,.075,.227),storm)+flash*vec3(.35,.21,.56);
- col=mix(col,mix(lit,shadow,smoothstep(.4,.77,n)),amount*.83);
- if(d.y<0.&&airport<.5){
-   vec2 earth=d.xz/(h+.014)*.19+drift*1.44;
-   float hills=fnoise(earth*.14);
-   float sparkle=fnoise(earth*vec2(1.4,7.));
-   vec3 sea=mix(vec3(.051,.038,.146),vec3(.32,.136,.336),sparkle);
-   sea=mix(sea,vec3(.104,.068,.144),smoothstep(.574,.634,hills));
-   col=mix(col,sea,smoothstep(.018,.28,h)*.84);
- }
- float base=mix(d.y>0.?16.:11.,6.,storm);
- float mask=smoothstep(.012,.15,h)*(d.y<0.?1.-airport:1.);
- float rim=exp(-sun*4.);
- vec3 cloud=vec3(0.);
+ vec2 wind=vec2(seconds*.00019,travel*.00009);
+ vec2 uv=d.xz/(abs(d.y)+.054)*.009+wind;
+ float farCloud=fnoise(uv);
+ float highCloud=smoothstep(.38,.72,farCloud+.074*storm)*smoothstep(.035,.27,d.y);
+ vec3 silver=mix(vec3(1.48,1.01,.9),vec3(.39,.23,.62),night);
+ vec3 shadow=mix(vec3(.091,.048,.208),vec3(.015,.008,.047),storm);
+ vec3 lit=mix(silver,vec3(.21,.119,.35),storm);
+ col=mix(col,lit,highCloud*.39);
+ float rim=exp(-sun*3.6);
+ vec3 origin=vec3(cameraPosition.x+seconds*.39,clamp(cameraPosition.y*.28-3.,-7.,6.),cameraPosition.z+travel);
+ vec3 scattered=vec3(0.);
  float trans=1.;
- if(mask>.001){
-  #if STEPS > 0
-
-  for(int i=0;i<STEPS;i++){
-   float k=(float(i)+.5)/float(STEPS);
-   vec3 pos=d*(base+13.*k)/(h+.03)+vec3(cameraPosition.x+seconds*.36,0.,cameraPosition.z+travel);
-   pos.y=14.*k;
-   pos=pos*.057;
-   float density=weather(pos)-.493-.39*pow(abs(k*2.-1.),3.)+.082*storm+(d.y<0.?.054:0.);
-   float a=clamp(density*25./float(STEPS),0.,1.);
-   float lighting=clamp(.92-2.55*density-.58*(d.y>0.?1.-k:k),0.,1.);
-   #if STEPS > 6
-   lighting+=.78*(density+.46-volume(pos+vec3(-.24,.38,-.5)));
+ vec3 arcDirection=normalize(burst-cameraPosition);
+ float glow=flash*exp(-3.8*length(d-arcDirection));
+ // Stratify steps, with static subpixel jitter to soften slices at grazing angles.
+ float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))));
+ for(int i=0;i<STEPS;i++){
+   float t=(float(i)+.43+.14*jitter)/float(STEPS);
+   float depth=36.+91.*t*t;
+   vec3 p=origin+d*depth;
+   float density=densityAt(p);
+   if(density<.001)continue;
+   float attenuation=1.-exp(-density*(.62+1.42*t)*39./float(STEPS));
+   float ambient=smoothstep(-28.,-3.,p.y)*(1.-smoothstep(0.,19.,p.y));
+   float sunDepth=densityAt(p+vec3(-1.34,2.3,-1.67));
+   #if STEPS > 14
+     sunDepth+=.53*densityAt(p+vec3(-6.2,7.4,-9.1));
    #endif
-   vec3 sampleCol=mix(shadow,lit,clamp(lighting,0.,1.));
-   sampleCol+=vec3(1.5,.58,.23)*rim*(1.-storm)*(1.-night)*lighting;
-   cloud+=trans*a*sampleCol;
-   trans*=1.-a;
-   if(trans<.035)break;
-  }
-  #else
-  float c=fnoise(uv*2.3+drift*3.+.51);
-  trans=1.-smoothstep(.35,.65,c+.11*storm);
-  cloud=(1.-trans)*mix(lit,shadow,smoothstep(.35,.71,c));
-  #endif
+   float illumination=clamp(.11+.28*ambient+.68*exp(-sunDepth*9.)+.72*(density-sunDepth),0.,1.);
+   float erosion=volume(p*.61+27.2);
+   vec3 local=mix(shadow,lit,pow(clamp(illumination+.23*(erosion-.5),0.,1.),2.35));
+   local+=vec3(1.45,.62,.32)*rim*illumination*(1.-storm)*(1.-night);
+   local+=vec3(.68,.4,1.45)*glow*(.46+illumination);
+   local=mix(local,col,.57*smoothstep(60.,147.,depth));
+   scattered+=trans*attenuation*local;
+   trans*=1.-attenuation;
+   if(trans<.025)break;
  }
- // Low banks below the flight path. The samples are in world space so banking
- // and lateral movement reveal a different silhouette against the far deck.
- if(airport<.5&&d.y<.18){
-   vec3 p=vec3(cameraPosition.x*.36,cameraPosition.y*.14,cameraPosition.z*.36+travel);
-   float fog=1.-smoothstep(.02,.18,d.y);
-   #if STEPS > 0
-   vec3 billow=vec3(0.); float through=1.;
-   for(int j=0;j<STEPS;j++){
-     float u=(float(j)+.5)/float(STEPS);
-     vec3 b=p+d*(23.+u*54.);
-     float top=volume(b.xzy*.026+37.4);
-     float shape=weather(b*.085+47.27);
-     float wall=top*.56+shape*.52-.588-abs(b.y+9.)*.014;
-     float weight=smoothstep(-.047,.084,wall)*(.78-.31*u);
-     float rimLight=clamp(.71-2.42*wall+.015*b.y,0.,1.);
-     rimLight+=.38*(shape-volume(b*.085+vec3(47.,47.64,47.1)));
-     vec3 tint=mix(shadow,lit,rimLight)+rim*rimLight*vec3(.69,.31,.135)*(1.-storm);
-     billow+=through*weight*tint;
-     through*=1.-weight;
-   }
-   col=mix(col,billow+through*col,.88*fog);
-   #endif
- }
- col=mix(col,cloud+trans*col,mask*.74);
- // Forward scatter, interrupted by narrow shafts at the cloud edge.
+ col=scattered+trans*col;
  vec2 shaft=normalize(d.xy-sunlight.xy+vec2(.0001));
- float beam=texture2D(tile,shaft*.032+seconds*.00013).r;
- col+=vec3(1.,.545,.296)*rim*(.109+.061*beam)*(1.-storm)*(1.-night);
- if(airport>.5){
-  float ridge=.004+.024*fnoise(vec2((d.x+d.z*.6)*.16,.1))+.012*fnoise(vec2(d.x,.11));
-  col=mix(vec3(.203,.083,.222),col,smoothstep(ridge-.002,ridge,d.y));
- }
- col=mix(col,lit,veil*.48);
+ float beam=fnoise(shaft*.062+seconds*.00016);
+ col+=vec3(1.,.545,.296)*rim*(.08+.24*beam)*(1.-storm)*(1.-night)*trans;
+ col+=glow*vec3(.28,.15,.62);
+ float ridge=.004+.024*fnoise(vec2((d.x+d.z*.6)*.16,.1))+.012*fnoise(vec2(d.x,.11));
+ col=mix(col,vec3(.203,.083,.222),airport*(1.-smoothstep(ridge-.002,ridge,d.y)));
+ col=mix(col,lit,veil*.42);
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -173,15 +148,24 @@ export function Atmosphere({
       storm: { value: 0 },
       flash: { value: 0 },
       airport: { value: Number(airport) },
+      burst: { value: new T.Vector3() },
       night: { value: Number(!airport && time === "night") },
       day: { value: Number(!airport && time === "day") },
     }),
-    [time, airport],
+    [time],
   );
   useFrame(({ camera }) => {
     dome.current!.position.copy(camera.position);
     uniforms.travel.value = frame.travel;
-    uniforms.seconds.value = frame.still ? 0 : frame.seconds;
+    uniforms.seconds.value = frame.still ? 0 : frame.clock;
+    uniforms.burst.value.set(
+      frame.impact !== -1 ? -29 : frame.seconds < 2.75 ? 6 : -10,
+      frame.impact !== -1 ? 13 : 31,
+      frame.impact !== -1 ? 22 : 0,
+    );
+    uniforms.airport.value = frame.airport;
+    uniforms.night.value = Number(time === "night") * (1 - frame.airport);
+    uniforms.day.value = Number(time === "day") * (1 - frame.airport);
     uniforms.storm.value = frame.storm;
     uniforms.flash.value = frame.flash;
     uniforms.veil.value = frame.veil;
@@ -190,8 +174,8 @@ export function Atmosphere({
     <mesh ref={dome} renderOrder={-100}>
       <sphereGeometry args={[1300, 32, 20]} />
       <shaderMaterial
-        key={quality + time + airport}
-        defines={{ STEPS: quality === "LOW" ? 0 : quality === "HIGH" ? 10 : 5 }}
+        key={quality}
+        defines={{ STEPS: quality === "LOW" ? 6 : quality === "HIGH" ? 22 : 13 }}
         uniforms={uniforms}
         side={T.BackSide}
         depthWrite={false}
@@ -220,7 +204,7 @@ export function Crossing({ frame, crash }: { frame: Frame; crash: boolean }) {
     const mesh = layer.current!;
     mesh.visible = frame.veil > 0.01;
     mesh.position.copy(camera.position);
-    const radius = crash ? 40 : 32;
+    const radius = 32;
     mesh.scale.setScalar(radius * Math.max(1, 1.32 / (camera as T.PerspectiveCamera).aspect));
     uniforms.travel.value = frame.travel;
     uniforms.veil.value = frame.veil;
@@ -249,10 +233,10 @@ export function Crossing({ frame, crash }: { frame: Frame; crash: boolean }) {
     float detail=fnoise(p*2.6+vec2(.13,.87));
     float bank=n-.35*ray.y+.107*detail;
     float full=1.-smoothstep(.034,.195,ray.y);
-    float weight=max(full*(1.-storm),smoothstep(.48,.85,bank))*min(1.,veil*1.28);
+    float weight=mix(smoothstep(.43,.84,bank)*.51,full, smoothstep(.46,.8,veil)*(1.-storm))*min(1.,veil*1.28);
     vec3 low=mix(vec3(.31,.15,.51),vec3(.037,.016,.079),storm);
     vec3 high=mix(vec3(1.4,.87,.66),vec3(.207,.104,.312),storm);
-    vec3 col=mix(low,high,clamp(.74+1.25*(detail-n)+.47*(fnoise(p*4.7)-.5),.0,1.))+flash*vec3(.37,.28,.49);
+    vec3 col=mix(low,high,clamp(.74+1.25*(detail-n)+.47*(fnoise(p*4.7)-.5),.0,1.))+flash*vec3(.055,.028,.09);
     gl_FragColor=vec4(col,weight);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

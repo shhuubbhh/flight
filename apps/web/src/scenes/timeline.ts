@@ -1,5 +1,7 @@
 import {
   CRASH_DURATION_MS,
+  MIN_FLIGHT_DURATION_SEC,
+  MAX_FLIGHT_DURATION_SEC,
   MAYDAY_DURATION_MS,
   TAKEOFF_DURATION_MS,
   type GamePhase,
@@ -19,12 +21,20 @@ export function ease(a: number, b: number, t: number) {
 export function elapsed(phase: GamePhase, start: number, now: number) {
   return Math.max(0, (now - start) / 1000) + (phase === "WINNER_RANDOMNESS_PENDING" ? descent : 0);
 }
-export function autoFlightShot(seconds: number) {
-  if (seconds < 4) return "front";
-  if (seconds < 6.25) return "side";
-  if (seconds < 8) return "window";
-  if (seconds < 12) return "wide";
-  return "chase";
+export const distantStrike = 2.1;
+// The authoritative snapshot withholds the endpoint during cruise. Reach the
+// opposite broadside by the earliest possible endpoint and coast thereafter.
+export function showcase(seconds: number, knownDuration?: number) {
+  const span = knownDuration ?? MIN_FLIGHT_DURATION_SEC;
+  return clamp(seconds / span);
+}
+export function cruiseLength(phaseStart: number, flightStart: number | null | undefined, offset: number) {
+  return flightStart == null
+    ? MIN_FLIGHT_DURATION_SEC
+    : Math.max(
+        MIN_FLIGHT_DURATION_SEC,
+        Math.min(MAX_FLIGHT_DURATION_SEC, Math.round((phaseStart - flightStart) / 1000 - offset)),
+      );
 }
 export function flash(t: number) {
   return (
@@ -35,6 +45,9 @@ export function flash(t: number) {
 export function frame() {
   return {
     seconds: 0,
+    clock: 0,
+    airport: 0,
+    terrain: 0,
     travel: 0,
     storm: 0,
     flash: 0,

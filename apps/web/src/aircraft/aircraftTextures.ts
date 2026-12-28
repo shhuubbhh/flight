@@ -1,97 +1,9 @@
 import palette from "../palette.json";
 import * as THREE from "three";
 
-/**
- * High-resolution procedural PBR CanvasTextures for Flight 404.
- * 100% original assets, instant load, crisp aviation livery, panel seams,
- * rivets, windows, terminal floors, gate signage, and soft volumetric cloud puffs.
- */
-
-let cachedFuselageTex: THREE.CanvasTexture | null = null;
-
 let cachedCloudTex: THREE.CanvasTexture | null = null;
 let cachedFloorTex: THREE.CanvasTexture | null = null;
 let cachedWingTex: THREE.CanvasTexture | null = null;
-
-export function getFuselageLiveryTexture(): THREE.CanvasTexture {
-  if (cachedFuselageTex) return cachedFuselageTex;
-
-  const w = 2048;
-  const h = 1024;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
-
-  // Canvas origin is the belly. Mirror each side about the crown.
-  ctx.fillStyle = palette.pearl;
-  ctx.fillRect(0, 0, w, h);
-  for (const sign of [-1, 1]) {
-    ctx.save();
-    if (sign < 0) {
-      ctx.translate(0, h);
-      ctx.scale(1, -1);
-    }
-    for (const [offset, color] of [
-      [28, "#ab89fc"],
-      [20, "#faf5ff"],
-      [17, "#723ee4"],
-      [0, "#311165"],
-    ] as const) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, 460 + offset);
-      ctx.bezierCurveTo(460, 200 + offset, 770, 181 + offset, 1310, 212 + offset);
-      ctx.quadraticCurveTo(1820, 242 + offset, 2048, 139 + offset);
-      ctx.lineTo(2048, 0);
-      ctx.fill();
-    }
-    ctx.strokeStyle = "rgba(35,23,50,.11)";
-    ctx.lineWidth = 1.5;
-    for (let x = 84; x < w; x += 86) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h / 2);
-      ctx.stroke();
-    }
-    for (const x of [443, 1715]) {
-      ctx.strokeStyle = "#5b546c";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.roundRect(x - 24, 187, 48, 166, 10);
-      ctx.stroke();
-      ctx.fillStyle = palette.deep;
-      ctx.beginPath();
-      ctx.roundRect(x - 7, 284, 14, 22, 6);
-      ctx.fill();
-      ctx.fillStyle = "#817b8e";
-      ctx.fillRect(x - 14, 247, 21, 5);
-      ctx.fillStyle = palette.crimson;
-      ctx.fillRect(x - 9, 329, 18, 5);
-    }
-    ctx.restore();
-    ctx.save();
-    ctx.translate(sign > 0 ? 1140 : 1570, sign > 0 ? 704 : 320);
-    if (sign < 0) ctx.rotate(Math.PI);
-    ctx.scale(1, 1.26);
-    ctx.font = "italic 900 59px Arial";
-    ctx.fillStyle = palette.storm;
-    ctx.fillText("FLIGHT", 0, 0);
-    ctx.fillStyle = "#672cca";
-    ctx.fillText("404", 247, 0);
-    ctx.font = "bold 13px monospace";
-    ctx.fillStyle = palette.deep;
-    ctx.fillText("N404-PY", sign > 0 ? -565 : 914, 4);
-    ctx.restore();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  cachedFuselageTex = tex;
-  return tex;
-}
 
 export function getWingSurfaceTexture(): THREE.CanvasTexture {
   if (cachedWingTex) return cachedWingTex;
@@ -118,9 +30,18 @@ export function getWingSurfaceTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 4;
   ctx.strokeRect(18, 22, w * 0.55, h * 0.16);
   ctx.fillStyle = "#482091";
-  ctx.fillRect(486, 0, 26, h);
+  ctx.fillRect(460, 0, 52, h);
   ctx.fillStyle = "#b590fc";
-  ctx.fillRect(480, 0, 4, h);
+  ctx.fillRect(457, 0, 3, h);
+  ctx.fillStyle = "#ff741c";
+  for (const x of [475, 485]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 6, 0);
+    ctx.lineTo(x + 19, h);
+    ctx.lineTo(x + 14, h);
+    ctx.fill();
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -277,34 +198,6 @@ export function createSeatNumberTexture(label: string, highlightColor?: string):
   return tex;
 }
 
-let tail: THREE.CanvasTexture | undefined;
-export function finPaint() {
-  if (tail) return tail;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 512;
-  const c = canvas.getContext("2d")!;
-  const grad = c.createLinearGradient(0, 500, 500, 0);
-  grad.addColorStop(0, "#853ff0");
-  grad.addColorStop(0.6, "#39106f");
-  grad.addColorStop(1, palette.deep);
-  c.fillStyle = grad;
-  c.fillRect(0, 0, 512, 512);
-  // Two swept feathers over a lavender horizon.
-  for (const [d, fill] of [
-    ["M0 490 Q325 450 512 184 L512 251 Q240 504 0 510", palette.primary],
-    ["M226 290 L450 108 L353 282 L338 212 Z", palette.pearl],
-    ["M256 307 L331 238 L343 285 Z", palette.lavender],
-  ]) {
-    c.fillStyle = fill;
-    c.fill(new Path2D(d));
-  }
-  c.fillStyle = palette.lavender;
-  c.fillRect(0, 0, 512, 20);
-  tail = new THREE.CanvasTexture(canvas);
-  tail.anisotropy = 4;
-  tail.colorSpace = THREE.SRGBColorSpace;
-  return tail;
-}
 export function microFinish() {
   const w = 512,
     h = 256,

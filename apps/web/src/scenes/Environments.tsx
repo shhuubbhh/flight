@@ -22,7 +22,7 @@ const facade = mergeGeometries(
     new THREE.BoxGeometry(0.43, 8, 0.1).translate(9.17, 5.2, -29 + i * 1.86),
   ),
 );
-export function AirportEnvironment({ frame }: { frame: Frame }) {
+export function AirportEnvironment({ frame, inspection = false }: { frame: Frame; inspection?: boolean }) {
   const uniforms = useMemo(
     () => ({ tile: { value: noise }, velocity: { value: 0 }, distanceTravelled: { value: 0 } }),
     [],
@@ -101,47 +101,48 @@ export function AirportEnvironment({ frame }: { frame: Frame }) {
          }`}
         />
       </mesh>
-      {/* Airport Terminal Building */}
-      <group position={[-30, 0, -4]}>
-        <mesh geometry={facade}>
-          <meshStandardMaterial color="#504354" />
-        </mesh>
-        <mesh castShadow receiveShadow position={[0, 5.5, 0]}>
-          <boxGeometry args={[18, 11, 64]} />
-          <meshStandardMaterial color="#251c30" metalness={0.35} roughness={0.45} />
-        </mesh>
-        {/* Terminal Glass Facade */}
-        <mesh position={[9.05, 5.2, 0]}>
-          <boxGeometry args={[0.2, 7.6, 58]} />
-          <meshStandardMaterial
-            color="#C4B5FD"
-            emissive="#8B5CF6"
-            emissiveIntensity={0.21}
-            metalness={0.9}
-            roughness={0.12}
-          />
-        </mesh>
-        {/* Jet Bridge */}
-        <mesh castShadow position={[16.5, 3.8, 3.5]}>
-          <boxGeometry args={[15, 2.2, 2.6]} />
-          <meshStandardMaterial color="#64748B" roughness={0.55} />
-        </mesh>
-      </group>
+      {/* Keep the inspection orbit clear of the terminal and jet bridge. */}
+      <group visible={!inspection}>
+        <group position={[-30, 0, -4]}>
+          <mesh geometry={facade}>
+            <meshStandardMaterial color="#504354" />
+          </mesh>
+          <mesh castShadow receiveShadow position={[0, 5.5, 0]}>
+            <boxGeometry args={[18, 11, 64]} />
+            <meshStandardMaterial color="#251c30" metalness={0.35} roughness={0.45} />
+          </mesh>
+          {/* Terminal Glass Facade */}
+          <mesh position={[9.05, 5.2, 0]}>
+            <boxGeometry args={[0.2, 7.6, 58]} />
+            <meshStandardMaterial
+              color="#C4B5FD"
+              emissive="#8B5CF6"
+              emissiveIntensity={0.21}
+              metalness={0.9}
+              roughness={0.12}
+            />
+          </mesh>
+          {/* Jet Bridge */}
+          <mesh castShadow position={[16.5, 3.8, 3.5]}>
+            <boxGeometry args={[15, 2.2, 2.6]} />
+            <meshStandardMaterial color="#64748B" roughness={0.55} />
+          </mesh>
+        </group>
 
-      {/* Air Traffic Control Tower */}
-      <group position={[-41, 0, -52]} scale={0.69}>
-        <mesh castShadow position={[0, 12, 0]}>
-          <cylinderGeometry args={[2.2, 3.2, 24, 12]} />
-          <meshStandardMaterial color="#334155" roughness={0.6} />
-        </mesh>
-        <mesh position={[0, 25.5, 0]}>
-          <cylinderGeometry args={[4.4, 3.2, 3.6, 12]} />
-          <meshStandardMaterial color="#4d315d" emissive="#ae95cf" emissiveIntensity={0.28} />
-        </mesh>
+        {/* Air Traffic Control Tower */}
+        <group position={[-41, 0, -52]} scale={0.69}>
+          <mesh castShadow position={[0, 12, 0]}>
+            <cylinderGeometry args={[2.2, 3.2, 24, 12]} />
+            <meshStandardMaterial color="#334155" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 25.5, 0]}>
+            <cylinderGeometry args={[4.4, 3.2, 3.6, 12]} />
+            <meshStandardMaterial color="#4d315d" emissive="#ae95cf" emissiveIntensity={0.28} />
+          </mesh>
+        </group>
       </group>
-
       {/* Ground Support Vehicle (Pushback Tug) */}
-      <group ref={tug} position={[-15.5, 0.7, 9.5]}>
+      <group ref={tug} visible={!inspection} position={[-15.5, 0.7, 9.5]}>
         <mesh castShadow>
           <boxGeometry args={[2.2, 1.2, 3.4]} />
           <meshStandardMaterial color="#F59E0B" roughness={0.4} />

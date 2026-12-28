@@ -18,13 +18,13 @@ import {
   blades,
   windshield,
 } from "./airframe";
-import { getFuselageLiveryTexture, microFinish, finPaint, getWingSurfaceTexture } from "./aircraftTextures";
+import { getWingSurfaceTexture } from "./aircraftTextures";
 
 import { ease, type Frame } from "../scenes/timeline";
-const finish = microFinish();
+import { Paint } from "./Paint";
 const glass = [windshield(-1), windshield(1)];
 const metal = "#a8b8ca";
-const paint = "#47208c";
+
 const dark = "#161322";
 const sides = [-1, 1];
 
@@ -42,7 +42,7 @@ export function AeroWing({
     if (root.current && frame)
       root.current.rotation.z = frame.still
         ? 0
-        : frame.bank * 0.035 + 0.009 * Math.sin(frame.seconds * 3.5) * (0.35 + frame.storm);
+        : frame.bank * 0.035 + 0.009 * Math.sin(frame.travel * 0.37) * (0.35 + frame.storm);
   });
   return (
     <group ref={root} scale={[side, 1, 1]}>
@@ -50,12 +50,12 @@ export function AeroWing({
         <meshStandardMaterial map={getWingSurfaceTexture()} roughness={0.42} metalness={0.28} />
       </mesh>
       {[2.45, 4.4, 6.2].map((x) => (
-        <mesh key={x} position={[x, -0.66 + x * 0.093, -2.38]} scale={[0.085, 0.11, 0.87]}>
+        <mesh key={x} position={[x, -0.94 + x * 0.145, -2.38]} scale={[0.085, 0.11, 0.87]}>
           <sphereGeometry args={[1, 12, 8]} />
           <meshStandardMaterial color={metal} />
         </mesh>
       ))}
-      <mesh position={[9.39, 1.42, -3.42]}>
+      <mesh position={[9.39, 0.92, -3.42]}>
         <sphereGeometry args={[0.065, 8, 6]} />
         <meshBasicMaterial color={side === 1 ? "#ff3030" : "#22ff93"} toneMapped={false} />
       </mesh>
@@ -81,15 +81,15 @@ function Turbofan({
 }) {
   const rotor = useRef<T.Mesh>(null);
   useFrame(({ clock }) => {
-    const t = frame?.seconds ?? clock.elapsedTime;
+    const t = frame?.clock ?? clock.elapsedTime;
     if (!rotor.current) return;
-    rotor.current.rotation.z = rpm * (rolling ? t * 2 + 6 * Math.max(0, t - 1.6) ** 2 : t * 44);
+    rotor.current.rotation.z = rpm * (rolling ? t * 2 + 2.5 * Math.max(0, t - 1.6) ** 2 : t * 44 - 243.6);
     rotor.current.parent!.position.y = -1.12 + rpm * 0.004 * Math.sin(67 * t);
   });
   return (
     <group position={[side * 3.32, -1.12, 1.86]}>
       <mesh castShadow geometry={nacelle}>
-        <meshStandardMaterial color={paint} metalness={0.32} roughness={0.24} />
+        <Paint part="engine" frame={frame} />
       </mesh>
       <mesh position={[0, 0, 0.947]}>
         <torusGeometry args={[0.585, 0.062, 10, 40]} />
@@ -131,7 +131,12 @@ function Gear({ x, z, frame }: { x: number; z: number; frame?: Frame }) {
         <mesh geometry={strut} position={[0, -0.65, 0]}>
           <meshStandardMaterial color={metal} />
         </mesh>
-        <mesh geometry={strut} position={[0, -0.42, -0.34]} scale={[0.6, 0.46, 0.6]} rotation={[0.72, 0, 0]}>
+        <mesh
+          geometry={strut}
+          position={[0, -0.42, -0.34]}
+          scale={[0.6, 0.46, 0.6]}
+          rotation={[0.72, 0, 0]}
+        >
           <meshStandardMaterial color={metal} />
         </mesh>
         <group ref={wheels} position={[0, -1.53, 0]}>
@@ -177,20 +182,12 @@ export function AircraftExterior({
   useFrame(({ clock }) => {
     if (beacon.current)
       beacon.current.visible =
-        !!engineRpm && !frame?.noFlash && (frame?.seconds ?? clock.elapsedTime) % 1.48 < 0.165;
+        !!engineRpm && !frame?.noFlash && (frame?.clock ?? clock.elapsedTime) % 1.48 < 0.165;
   });
   return (
     <group>
       <mesh castShadow receiveShadow geometry={hull}>
-        <meshPhysicalMaterial
-          clearcoat={high ? 0.36 : 0.16}
-          clearcoatRoughness={0.32}
-          map={getFuselageLiveryTexture()}
-          normalMap={finish.normal}
-          aoMap={finish.ao}
-          metalness={0.16}
-          roughness={0.3}
-        />
+        <Paint part="body" frame={frame} high={high} />
       </mesh>
       <mesh geometry={reveals}>
         <meshStandardMaterial side={T.DoubleSide} color="#858196" metalness={0.56} />
@@ -199,7 +196,7 @@ export function AircraftExterior({
         <meshStandardMaterial side={T.DoubleSide} color="#201936" roughness={0.14} metalness={0.5} />
       </mesh>
       <mesh castShadow geometry={fin}>
-        <meshStandardMaterial map={finPaint()} roughness={0.35} metalness={0.24} />
+        <Paint part="tail" frame={frame} high={high} />
       </mesh>
       {sides.map((side, i) => (
         <group key={side}>
@@ -219,7 +216,7 @@ export function AircraftExterior({
           )}
         </group>
       ))}
-      <mesh ref={beacon} position={[0, 1.065, 1]}>
+      <mesh ref={beacon} position={[0, 1.213, 1]}>
         <sphereGeometry args={[0.08, 10, 6]} />
         <meshBasicMaterial color={[6, 0.04, 0.01]} />
       </mesh>

@@ -36,17 +36,16 @@ export function loft(stations: number[][], segments = 64) {
 
 const sections = [
   [-10, 0.045, 0.65],
-  [-9.75, 0.14, 0.64],
-  [-9, 0.31, 0.55],
-  [-8, 0.58, 0.37],
-  [-7, 0.82, 0.18],
-  [-6, 0.995, 0.04],
-  [-5, 1.05],
-  [-4.65, 1.05],
-  [0, 1.05],
-  [6.25, 1.05],
-  [6.7, 1.05],
-  [7.45, 1.02],
+  [-9.75, 0.16, 0.64],
+  [-9, 0.47, 0.46],
+  [-8.2, 0.89, 0.21],
+  [-7.55, 1.095, 0.085],
+  [-6.5, 1.19, 0.01],
+  [-5, 1.2],
+  [0, 1.2],
+  [6.25, 1.2],
+  [7.1, 1.18],
+  [7.62, 1.09, -0.01],
   [8, 0.96, -0.035],
   [8.48, 0.847, -0.095],
   [8.87, 0.709, -0.18],
@@ -62,23 +61,23 @@ export const hull = loft(profile.getPoints(108).map((p) => p.toArray()));
 function windows(radius: number, inset: number) {
   const rings: T.BufferGeometry[] = [];
   for (const side of [-1, 1])
-    for (let i = 0; i < 29; i++) {
-      const z = -4.82 + i * 0.38;
+    for (let i = 0; i < 34; i++) {
+      const z = -5.82 + i * 0.355;
       const shape = new T.Shape();
       shape.absellipse(0, 0, radius, radius * 1.38, 0, Math.PI * 2, false, 0);
       const g = new T.ShapeGeometry(shape, 10);
       const a = g.attributes.position;
       for (let j = 0; j < a.count; j++) {
-        const y = 0.135 + a.getY(j);
-        a.setXYZ(j, side * (Math.sqrt(1.05 ** 2 - y * y) + inset), y, z + a.getX(j));
+        const y = 0.947 + a.getY(j);
+        a.setXYZ(j, side * (Math.sqrt(1.2 ** 2 - y * y) + inset), y, z + a.getX(j));
       }
       g.computeVertexNormals();
       rings.push(g);
     }
   return mergeGeometries(rings);
 }
-export const reveals = windows(0.089, 0.005);
-export const panes = windows(0.073, 0.009);
+export const reveals = windows(0.063, 0.009);
+export const panes = windows(0.05, 0.015);
 
 export const nacelle = loft(
   [
@@ -112,25 +111,25 @@ function foil(stations: number[][]) {
 }
 
 export const wing = foil([
-  [0.68, -0.39, 2.5, 5.15, 0.27],
-  [2, -0.37, 1.72, 4.1, 0.221],
-  [4.4, -0.18, 0.35, 2.52, 0.155],
+  [0.68, -0.76, 2.5, 5.15, 0.27],
+  [2, -0.62, 1.72, 4.1, 0.221],
+  [4.4, -0.27, 0.35, 2.52, 0.155],
   [8.65, 0.24, -2.04, 1.08, 0.067],
   [8.92, 0.32, -2.18, 0.99, 0.06],
   [9.08, 0.47, -2.33, 0.89, 0.05],
-  [9.24, 0.89, -2.71, 0.63, 0.035],
-  [9.43, 1.48, -3.28, 0.27, 0.008],
+  [9.24, 0.69, -2.71, 0.63, 0.035],
+  [9.43, 0.96, -3.28, 0.27, 0.008],
 ]);
 export const stabilizer = foil([
-  [0, 0.52, -6.75, 2.65, 0.154],
+  [0, 0.55, -8.05, 1.74, 0.154],
   [3.84, 1, -8.95, 0.8, 0.055],
   [3.93, 1, -9.06, 0.65, 0.01],
 ]);
 export const fin = foil([
   [0, 0, -4.87, 4.3, 0.155],
-  [1, 0, -6.32, 2.95, 0.12],
-  [3.16, 0, -8.56, 1.1, 0.067],
-  [3.22, 0, -8.68, 1, 0.008],
+  [1, 0, -5.96, 3.54, 0.12],
+  [3.16, 0, -8.16, 1.83, 0.067],
+  [3.22, 0, -8.28, 1.69, 0.008],
 ])
   .rotateZ(Math.PI / 2)
   .translate(0, 0.54, 0);
@@ -228,7 +227,7 @@ export function windshield(side: number) {
     [
       [8.25, 0.925, -0.06, 1.035, 1.26],
       [8, 0.986, -0.035, 1.09, 1.33],
-      [7.8, 1.01, -0.02, 1.12, 1.35],
+      [7.8, 1.066, -0.02, 1.12, 1.35],
     ],
   ];
   for (const strip of strips)
